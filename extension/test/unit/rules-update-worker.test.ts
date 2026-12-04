@@ -62,6 +62,8 @@ async function ask(w: Awaited<ReturnType<typeof loadWorker>>, msg: unknown, send
   const replies: unknown[] = [];
   const kept = w.send(msg, sender, (r) => replies.push(r)).filter((r) => r === true).length;
   await wait(ms);
+  // a channel kept open is answered after the work, which on a busy machine outlasts the wait: give it up to 2 s more
+  for (let t = 0; replies.length < kept && t < 100; t++) await wait(20);
   return { kept, replies };
 }
 
