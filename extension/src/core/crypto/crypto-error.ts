@@ -1,0 +1,27 @@
+// The crypto core's one error (re-exported by bytes.ts): a module of its own that imports nothing, so a lazy chunk can
+// use it without pulling a module of the popup's main chunk into a chunk of its own (that split alone costs the popup's
+// counted bundle about 500 B).
+export type CryptoErrorCode =
+  | "invalid_envelope"
+  | "invalid_keyring"
+  | "invalid_kdf_params"
+  | "decrypt_failed"
+  | "unwrap_failed"
+  | "no_such_method"
+  | "empty_password"
+  | "recovery_length"
+  | "recovery_char"
+  | "recovery_checksum"
+  | "pairing_length"
+  | "pairing_char"
+  | "pairing_checksum";
+
+export class CryptoError extends Error {
+  constructor(
+    readonly code: CryptoErrorCode,
+    message?: string,
+  ) {
+    super(message ?? code);
+    this.name = "CryptoError";
+  }
+}

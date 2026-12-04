@@ -1,0 +1,26 @@
+# Files Prettier must never reformat (paths are relative to this file). Patterns in ../.gitignore and in the local
+# excludes (.git/info/exclude) are ignored too: `npm run format` in extension/ passes all three files.
+
+# Generated files, and files that tools compare byte for byte
+package-lock.json
+rules/build/
+rules/upstream/
+extension/_locales/
+extension/catalogs/
+contract/vectors/
+THIRD-PARTY-NOTICES.md
+
+# JSON syntax that the extension and the server read with plain JSON parsers; Prettier would print it as YAML
+api/openapi.yaml
+
+# Test fixtures
+extension/test/fixtures/
+
+# Extension pages: scripts/check-dist.mjs checks the built HTML as text (each page's own policy before its first script)
+*.html
+
+# Third-party text kept verbatim
+CODE_OF_CONDUCT.md
+
+# The sync design: kept as written, and cited by section from other documents
+docs/SYNC-DESIGN.md

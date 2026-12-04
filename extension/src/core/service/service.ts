@@ -1,0 +1,967 @@
+// Application service: ties storage, crypto, the vault model and the unlock session together.
+// The popup, options page and service worker all call this; none of them touch keys or storage directly.
+// VaultService is the whole service, built by the settings page and the service worker. It extends ServiceCore
+// (service-core.ts), the part the popup loads and builds alone, so the methods here are not in the popup's bundle. The
+// types and helpers that moved there are exported from here as before.
+import { CryptoError } from "../crypto/bytes";
+import { decryptVault, encryptVault, type EncryptedVault } from "../crypto/envelope";
+import {
+  changePassword as changePasswordWrap,
+  listMethods,
+  newVaultId,
+  openWithPassword,
+  rekey,
+  setPassword,
+  setRecovery,
+  unlockWithDevice,
+  unlockWithRecoveryCode,
+  unwrapPreviousVks,
+  validateKeyring,
+  type Keyring,
+} from "../crypto/keyring";
+import { PBKDF2_PASSWORD_WRAP_ITERATIONS } from "../crypto/kdf";
+import { checkPasswordPolicy } from "../crypto/password-policy";
+import { quickLive, wrapsTag } from "../crypto/pin";
+import { generateVk, type Vk } from "../crypto/vk";
+import type { Generation } from "../storage/format";
+import { StorageError, type TransactInfo } from "../storage/store";
+import { capPrevious, KEYRING_PREVIOUS_MAX } from "../crypto/cap-previous";
+import { createClock, type Clock } from "../vault/hlc";
+import { canonicalJson, mergeVaults } from "../vault/merge";
+import { emptyVault, entryIdentity, isPurged, type Vault } from "../vault/model";
+import { addAccountsFrom, clampVault, observeVault, purgeEntry } from "../vault/ops";
+import { deserializeVault, serializeVault } from "../vault/validate";
+import type { StorageEvent } from "../storage/format";
+import { applyPreset, type PresetId } from "./presets";
+import { updatePrf } from "./prf-write";
+import { formatRecord, type PwFormatRecord } from "./pw-format";
+import type { ExportKind, SecurityKind } from "./security-log";
+import { ServiceError } from "./service-error";
+import { removeRestart, RestartAdmin, setAsideRestart, type PinConfirm } from "./pin-restart-admin";
+import { madeHere, rewrappedHere, rotatedHere } from "./rotated";
+import { hasDevice, isSessionExpired, ServiceCore } from "./service-core";
+import { profileOf, type Settings } from "./types";
+
+export { ServiceError, type ServiceErrorCode } from "./service-error";
+
+export {
+  ALWAYS_MODE_MAX_IDLE_MINUTES,
+  isSessionExpired,
+  type OpenView,
+  type PinUnlock,
+  type QuickView,
+  type ServiceDeps,
+  type UnlockedView,
+  type UnlockResult,
+  type VkRecord,
+  type VkRecordResult,
+} from "./service-core";
+
+export type ServiceStatus =
+  | { state: "empty" }
+  | { state: "lost" }
+  | { state: "locked"; events: StorageEvent[] }
+  | { state: "unlocked"; passwordProtected: boolean; events: StorageEvent[] };
+
+/**
+ * Required by every operation that makes a new recovery code: `onCode` is the ONLY way the code leaves the service. It
+ * is called as soon as the change has committed, before the session, the cleanup and the rest are written, so the page
+ * shows the code at once; the call's promise settles once all of that is done, with nothing in it. A page that died
+ * meanwhile has shown the code, and the key-change marker finishes the cleanup at the next open or unlock. A throw from
+ * `onCode` is logged and changes nothing (the page then shows no code: pass a setter that cannot throw). The code is
+ * not also returned, so no page can wait for the cleanup before showing it.
+ */
+export type CodeDelivery = { onCode: (recoveryCode: string) => void };
+/**
+ * What an action done while unlocked takes as confirmation (confirmSecret): the master password as typed, or the PIN.
+ */
+export type Secret = string | { pin: string };
+
+/**
+ * A password reset prepared in memory: the new password and recovery code wrapped around the vault key, nothing
+ * written. The page shows `recoveryCode`; only once the user has confirmed it is saved does commitReset write it.
+ */
+export type PreparedReset = { readonly recoveryCode: string };
+const preparedResets = new WeakMap<
+  PreparedReset,
+  { base: string; keyring: Keyring; vk: Vk; format: PwFormatRecord | null }
+>();
+
+/**
+ * The keys for a vault that does not exist yet (SYNC-DESIGN H1, Z1), made by prepareKeys before anything is written: a
+ * new vault key wrapped by the master password and by a new recovery code, never by a device key. The page shows
+ * `recoveryCode`, the user confirms it is saved, and only then is the handle given to create, restoreBackup or
+ * startOver, which write it once. A page closed before that has written nothing, so there is nothing to undo.
+ * The handle is opaque: the key and keyring stay in this module and are dropped once a write with them has committed.
+ */
+export type PreparedKeys = { readonly vaultId: string; readonly recoveryCode: string };
+// `format`: the input hint for the new password (pw-format.ts; not the password), written once makeVault has committed;
+// `typed`: a master password was typed in this page for these keys (not a recovery-key restore that kept the copy's)
+const preparedKeys = new WeakMap<
+  PreparedKeys,
+  { keyring: Keyring; vk: Vk; format: PwFormatRecord | null; typed: boolean }
+>();
+
+/** What the first-run question decided (H5): a preset, saved together with the new vault. */
+export type FirstRunChoice = { preset?: PresetId };
+
+/** Thrown inside the lock when the vault already there holds the very keys being written. Never leaves makeVault. */
+const LANDED = new Error("landed");
+
+export class VaultService extends ServiceCore {
+  /**
+   * Every key operation here makes its new master-password wrap with this: PBKDF2_PASSWORD_WRAP_ITERATIONS (kdf.ts), or
+   * the test hook's count. Only the wraps take it: the recovery wrap is HKDF, and the PIN's set-up (pin-admin.ts) reads
+   * the hook itself and otherwise keeps kdf.ts's default, as backup files do.
+   */
+  private get ctx() {
+    return { now: this.now, rng: this.rng, iterations: this.iterations ?? PBKDF2_PASSWORD_WRAP_ITERATIONS };
+  }
+
+  // ---- state ---------------------------------------------------------------------------------
+
+  async status(): Promise<ServiceStatus> {
+    const r = await this.store.load();
+    if (r.status !== "ok") return { state: r.status };
+    const events = await this.store.listEvents();
+    const vk = await this.currentVk(r.gen.keyring);
+    return vk
+      ? { state: "unlocked", passwordProtected: !hasDevice(r.gen.keyring), events }
+      : { state: "locked", events };
+  }
+
+  /**
+   * The hard lock: the soft lock, and the Touch ID / Windows Hello gate's arming ended (sk_quick deleted, under its lock),
+   * so only the master password, the recovery code or the PIN (its own record's, pin-restart.ts) opens Sixkey again.
+   * "End quick unlock now" sets the PIN's record aside first (PinAdmin.endQuickUnlock).
+   */
+  private async hardLock(): Promise<void> {
+    // sk_quick first: a page that dies in between is left unlocked as before, never with the gate still working
+    await this.quickLock(() => this.session.clearQuick());
+    await this.session.clear();
+  }
+
+  /** The gate's arming ended, the unlocked key left as it is (a key change that restarts the session itself). */
+  private async endQuickQuietly(): Promise<void> {
+    try {
+      await this.quickLock(() => this.session.clearQuick());
+    } catch (e) {
+      this.diag("session quick unlock not ended", e);
+    }
+  }
+
+  /**
+   * For the service worker's sk-quick-expiry alarm: delete sk_quick once it can no longer be used (its 12 hours are over,
+   * the clock went back). Returns when it ends if it is still live, else null.
+   */
+  async enforceQuickExpiry(): Promise<number | null> {
+    return this.quickLock(async () => {
+      const q = await this.session.getQuick();
+      if (!q) return null;
+      if (quickLive(q, this.now())) return q.expiresAt;
+      await this.session.clearQuick();
+      return null;
+    });
+  }
+
+  /**
+   * For the service worker's timer. Returns true if it locked. Also clears a session that a lock has voided (an older
+   * lock epoch, as touch() racing a lock could leave), so the raw key does not wait in chrome.storage.session for the
+   * next page to look at it.
+   */
+  async enforceAutoLock(): Promise<boolean> {
+    const s = await this.session.get();
+    if (!s) return false;
+    const voided = s.epoch !== undefined && (await this.session.lockEpoch()) > s.epoch;
+    if (voided || isSessionExpired(await this.settings.get(), s, this.now())) {
+      await this.session.clear();
+      return true;
+    }
+    return false;
+  }
+
+  async getSettings(): Promise<Settings> {
+    return this.settings.get();
+  }
+
+  /**
+   * Declaring the profile shared is a hard lock: the gate's arming ends with it. A change of lock mode
+   * is not a hard lock, since ending the gate would ask for the master password again, and every copy of it is one more
+   * exposure: switching to "lock every time" is the soft lock, so a key already stored for other contexts does not
+   * outlive the choice, and the PIN or the gate opens Sixkey again; any other change does not lock at all, the new mode
+   * deciding the next lock. `next` without a profile keeps the one stored (a caller written before the marker cannot flip
+   * it). A profile declared shared also loses the PIN's record (a shared profile has no PIN), at every save there; a
+   * change of lock mode leaves it.
+   */
+  async updateSettings(next: Settings): Promise<void> {
+    if ((await this.saveSettings(next)) !== "shared" || !this.pins) return;
+    await removeRestart(this.pins);
+  }
+
+  /**
+   * updateSettings' own step, which the first-run answer also takes inside the vault's transact (saveChoice): it takes the
+   * quick lock only (the hard lock), never the vault lock, which webLock would not give twice. makeVault removes the PIN's
+   * record itself, once its write is done. Returns the profile saved.
+   */
+  private async saveSettings(next: Settings): Promise<"solo" | "shared"> {
+    const prev = await this.settings.get();
+    const merged: Settings = next.profile === undefined ? { ...next, profile: profileOf(prev) } : next;
+    await this.settings.set(merged);
+    const toShared = profileOf(merged) === "shared" && profileOf(prev) !== "shared";
+    if (toShared) await this.hardLock();
+    else if (merged.autoLock.mode === "always" && prev.autoLock.mode !== "always") await this.lock();
+    return profileOf(merged);
+  }
+
+  // ---- first run and unlock ------------------------------------------------------------------
+
+  /**
+   * Step one of every way to get a vault (new, restored from a backup, started over): the master password goes in first
+   * (H1). Checks the password policy and builds the keyring in memory, the same way rekey does: a new VK with a password
+   * wrap and a recovery wrap, no device key, nothing previous. Writes nothing at all. `vaultId` is for a restore, which
+   * keeps the backup's id.
+   */
+  async prepareKeys(password: string, opts: { vaultId?: string } = {}): Promise<PreparedKeys> {
+    this.requirePolicy(password);
+    const vk = await generateVk(this.rng);
+    const base: Keyring = {
+      format: "sixkey-keyring",
+      v: 1,
+      vaultId: opts.vaultId ?? newVaultId(this.rng),
+      vkId: vk.id,
+      wraps: [],
+      previous: [],
+    };
+    const { keyring, recoveryCode } = await setRecovery(await setPassword(base, vk, password, this.ctx), vk, this.ctx);
+    validateKeyring(keyring); // a malformed vault id fails here, before a recovery code is ever shown
+    const handle: PreparedKeys = Object.freeze({ vaultId: keyring.vaultId, recoveryCode });
+    preparedKeys.set(handle, { keyring, vk, format: formatRecord(keyring, password), typed: true });
+    return handle;
+  }
+
+  /**
+   * The keys of a vault restored from the cloud backup: the restored keyring and vault key as they are, for
+   * restoreBackup to write, with no new recovery code (the restored one stays). A password restore keeps the wrap the
+   * typed password opened (`typed`, for the generated password's format); a recovery-key restore has the recovery wrap
+   * only and is the reset: `newPassword` becomes the master password (held to the floor). A keyring with no password
+   * wrap is refused, so no restored vault is ever written without one.
+   */
+  async prepareRestoredKeys(
+    keyring: Keyring,
+    vk: Vk,
+    password: { typed: string } | { newPassword: string } | { keep: true },
+  ): Promise<PreparedKeys> {
+    let k = validateKeyring(keyring);
+    if (k.vkId !== vk.id) throw new ServiceError("bad_state", "the vault key is not the keyring's");
+    if ("newPassword" in password) {
+      this.requirePolicy(password.newPassword);
+      k = await setPassword(k, vk, password.newPassword, this.ctx);
+    }
+    if (!listMethods(k).includes("password"))
+      throw new ServiceError("bad_state", "a restored keyring needs a password");
+    // `keep`: a recovery-key restore going on with the master password the copy already had (its wrap is in `keyring`);
+    // nothing was typed, so the input hint of a generated password is not known here (the loose spellings still open it)
+    const pw = "newPassword" in password ? password.newPassword : "typed" in password ? password.typed : null;
+    const handle: PreparedKeys = Object.freeze({ vaultId: k.vaultId, recoveryCode: "" });
+    preparedKeys.set(handle, { keyring: k, vk, format: pw === null ? null : formatRecord(k, pw), typed: pw !== null });
+    return handle;
+  }
+
+  /**
+   * This vault's earlier backup files, opened (a page merges them before the worker deletes them): each generation of
+   * this vault under the vault key or an earlier one this keyring holds, decrypted; null for one of another vault,
+   * under a key not held here, or that does not read. Writes nothing; needs the unlocked key.
+   */
+  async openOwnGenerations(gens: readonly Generation[]): Promise<(Vault | null)[]> {
+    const r = await this.store.load();
+    if (r.status !== "ok") throw new ServiceError("bad_state", "no vault");
+    const vk = await this.requireVk(r.gen.keyring);
+    const keys = [vk, ...(await unwrapPreviousVks(r.gen.keyring, vk).catch((): Vk[] => []))];
+    return Promise.all(
+      gens.map(async (g) => {
+        if (g.keyring?.vaultId !== r.gen.keyring.vaultId) return null;
+        const key = keys.find((k) => k.id === g.envelope?.vkId);
+        if (!key) return null;
+        try {
+          const v = deserializeVault(await decryptVault(g.envelope, key));
+          return v.vaultId === r.gen.keyring.vaultId ? v : null;
+        } catch {
+          return null;
+        }
+      }),
+    );
+  }
+
+  private keysOf(keys: PreparedKeys): { keyring: Keyring; vk: Vk; format: PwFormatRecord | null; typed: boolean } {
+    const k = preparedKeys.get(keys);
+    if (!k) throw new ServiceError("bad_state", "keys already used or not from prepareKeys");
+    return k;
+  }
+
+  /**
+   * Runs inside the lock, after the check that no vault appeared and before the keyring is written. So the first-run answer
+   * is in place before the key is: in "lock every time" mode startSession then keeps the key in this page's memory, and a
+   * second setup page that lost the race is refused before it can change anything. Changing the lock mode clears the
+   * session; with no vault yet that costs nothing. If the write after it fails, the answer stays saved with no vault:
+   * harmless, since every way to a vault asks again and saves the new answer.
+   */
+  private async saveChoice(choice: FirstRunChoice): Promise<void> {
+    if (choice.preset) await this.saveSettings(applyPreset(await this.settings.get(), choice.preset));
+  }
+
+  /**
+   * The one locked write that makes a vault from prepared keys (create, restoreBackup, startOver): from one of the states
+   * in `from`, with the first-run answer saved first, then the vault unlocked. Keys are spent only once all of that worked;
+   * keys whose write committed cannot be used again.
+   *
+   * A write can land and still report a failure: the read-back after the slot write throws, or the session cannot be
+   * stored after the commit. A retry with the same keys then finds a vault holding exactly these keys. It is this
+   * attempt's own vault, opened by the recovery code the user already saved, so it counts as done; refusing it would tell
+   * the user nothing was written and push them to throw away the one code that opens their vault.
+   */
+  private async makeVault(
+    keys: PreparedKeys,
+    choice: FirstRunChoice,
+    from: readonly ("empty" | "lost")[],
+    first: (keyring: Keyring, vk: Vk) => Promise<EncryptedVault>,
+    after?: (gen: Generation) => void,
+  ): Promise<void> {
+    const { keyring, vk, format, typed } = this.keysOf(keys);
+    const ours = (g: Generation) => canonicalJson(g.keyring) === canonicalJson(keyring);
+    const cur = await this.store.load();
+    let landed = cur.status === "ok" && ours(cur.gen);
+    if (!landed) {
+      if (cur.status === "ok" || !from.includes(cur.status)) throw new ServiceError("bad_state", cur.status);
+      // what the records beside the old vault grant, which the new key will not verify, withdrawn before the commit
+      // (VkRecord.beforeNewVault): a newVault below cut short then leaves none of it honoured; never failing the making
+      for (const rec of this.vkRecords)
+        await rec
+          .beforeNewVault?.(vk)
+          .catch((e: unknown) => this.diag(`${rec.name}: not withdrawn before the new vault`, e));
+      try {
+        await this.store.transact(
+          async (now) => {
+            if (now && ours(now)) throw LANDED; // these same keys, written by a concurrent call
+            if (now) throw new ServiceError("bad_state", "a vault appeared meanwhile"); // another page got there first
+            await this.saveChoice(choice);
+            return { envelope: await first(keyring, vk), keyring };
+          },
+          { overwriteLost: cur.status === "lost", ...(after ? { afterCommit: async (g) => after(g) } : {}) },
+        );
+      } catch (e) {
+        if (e !== LANDED) throw e;
+        landed = true;
+      }
+    }
+    if (landed) await this.saveChoice(choice); // saved with the write already; this keeps an answer changed since
+    await this.endQuickQuietly(); // a new vault key: no session quick unlock from before it
+    await this.startSession(vk);
+    // first run's PIN step, right after, without the master password typed again (rotated.ts madeHere): only when it
+    // was typed in this page for these keys
+    if (typed) madeHere.set(this, { vkId: keyring.vkId, wraps: wrapsTag(keyring), at: this.now() });
+    else madeHere.delete(this);
+    preparedKeys.delete(keys); // dropped from memory only now, so a failed session write above can be retried
+    await this.dropStalePin(keyring);
+    await this.dropStalePrf(keyring);
+    await this.dropRestart();
+    // the records kept beside the vault before this one that the new key cannot open (the plugin grants), set aside for
+    // the new vault by their own rules (VkRecord.newVault), as the PIN's and the device unlock's are dropped above;
+    // never failing the vault's making
+    for (const rec of this.vkRecords)
+      await rec.newVault?.(vk).catch((e: unknown) => this.diag(`${rec.name}: not set aside for the new vault`, e));
+    await this.saveFormat(format);
+  }
+
+  /** A PIN set up for another vault or key is of no use: removed (it holds no vault data). Never throws. */
+  private async dropStalePin(keyring: Keyring): Promise<void> {
+    if (!this.pins) return;
+    try {
+      const p = await this.pins.read();
+      if (p !== null && (p === "damaged" || p.vaultId !== keyring.vaultId || p.vkId !== keyring.vkId))
+        await this.pins.remove();
+    } catch (e) {
+      this.diag("stale PIN set-up not removed", e);
+    }
+  }
+
+  /**
+   * The PIN's record is of no use after a new vault (a first one, a backup restored, Start over: a new vault key,
+   * whatever the vault id): removed, whatever it holds. Never throws.
+   */
+  private async dropRestart(): Promise<void> {
+    try {
+      if (this.pins) await removeRestart(this.pins);
+    } catch (e) {
+      this.diag("PIN record not removed", e);
+    }
+  }
+
+  /**
+   * The device unlock's record for another vault is of no use after a new vault (a start over or a restore with a new
+   * vault id clears everything): removed, like the PIN's set-up; its passkeys stay in the OS, and can be added again.
+   * One for this vault (a restore that keeps the backup's id) is left to the key-change rules: its wraps are under
+   * another vault key, so it shows as paused. Never throws.
+   */
+  private async dropStalePrf(keyring: Keyring): Promise<void> {
+    if (!this.prfs) return;
+    try {
+      await updatePrf(this.prfs, (r) =>
+        r !== null && (r === "damaged" || r.vaultId !== keyring.vaultId) ? null : undefined,
+      );
+    } catch (e) {
+      this.diag("stale device unlock record not removed", e);
+    }
+  }
+
+  /** A new, empty vault under keys from prepareKeys, with the first-run answer. Refused if a vault (another one) exists. */
+  async create(keys: PreparedKeys, choice: FirstRunChoice = {}): Promise<void> {
+    await this.makeVault(keys, choice, ["empty"], (keyring, vk) =>
+      encryptVault(serializeVault(emptyVault(keyring.vaultId)), vk, { vaultId: keyring.vaultId, rev: 0 }, this.rng),
+    );
+  }
+
+  // ---- the security log (H6) and asking for the password again (H3) ---------------------------
+
+  /**
+   * A key operation that checks a password or a recovery code inside its transact: a wrong one is recorded once the
+   * transact has given up (outside its lock, nothing of the vault written), then the error goes on to the caller.
+   */
+  private async guarding<T>(failed: SecurityKind, op: () => Promise<T>): Promise<T> {
+    try {
+      return await op();
+    } catch (e) {
+      if (e instanceof ServiceError && e.code === "wrong_secret") await this.record(failed);
+      throw e;
+    }
+  }
+
+  /**
+   * Is this the master password? For H3: every export asks for it again, even when the vault is unlocked. Checked against
+   * the keyring of the vault as stored now, and nothing else changes: the session is not read or written (so it works the
+   * same in "lock every time" mode, with the key in another page's memory, and while locked), no vault key is written.
+   * The one write is the security log's entry for a wrong password (unlock_failed, as at the lock screen). As at the lock
+   * screen, a generated password typed loosely is accepted (openWithPassword: one key derivation more at most, still one
+   * answer and one record).
+   *   - Resolves if it is the password. Rejects with wrong_secret for any other password, and records each: every wrong
+   *     answer looks the same. Only the master password counts: the recovery code is a wrong password here.
+   *   - The empty string: the lock screen's CryptoError("empty_password"), not recorded, exactly as unlockWithPassword("")
+   *     does. Nothing typed is not a guess (pages keep the button disabled on an empty field, as the lock screen does).
+   *   - not_protected: a device-key vault has no master password to ask for (the page warns instead).
+   *   - bad_state: no readable vault; nothing recorded. Reading goes through the store's load(), which repairs a damaged
+   *     active copy as every open does; on a healthy store it writes nothing at all.
+   * Not rate-limited beyond that key derivation (PBKDF2, at the count the wrap carries: 2M for a new wrap, 600k for an
+   * older one): the lock screen is the same oracle and has no limit either, a delay held in one page is gone by opening
+   * another, and a lockout is what SYNC-DESIGN rejects (§13: it slows no one with a copy of the profile and becomes a
+   * way to lock the user out). Each wrong guess is recorded instead, which is what the security card shows.
+   */
+  async verifyPassword(password: string): Promise<void> {
+    const r = await this.store.load();
+    if (r.status !== "ok") throw new ServiceError("bad_state", r.status);
+    const keyring = r.gen.keyring;
+    if (hasDevice(keyring) || !keyring.wraps.some((w) => w.method === "password"))
+      throw new ServiceError("not_protected");
+    let ok = false;
+    try {
+      ok = (await openWithPassword(keyring, password)).vk.id === keyring.vkId; // as typed or its generator spelling
+    } catch (e) {
+      if (!(e instanceof CryptoError && e.code === "unwrap_failed")) throw e;
+    }
+    if (!ok) {
+      await this.record("unlock_failed");
+      throw new ServiceError("wrong_secret");
+    }
+  }
+
+  /**
+   * Before anything that cannot be undone: the master password typed again whenever there is one, so that what opened
+   * the vault (a PIN guessed within its tries, an unlocked browser left alone) never reaches it. verifyPassword's
+   * answers and records (a wrong one is recorded as unlock_failed; "" is a typo). A device-key vault has no password to
+   * ask for: anyone at it can open the vault anyway, so there `password` is ignored. With no readable vault: bad_state.
+   */
+  async requireMasterPassword(password: string): Promise<void> {
+    try {
+      await this.verifyPassword(password);
+    } catch (e) {
+      if (!(e instanceof ServiceError && e.code === "not_protected")) throw e;
+    }
+  }
+
+  /**
+   * What an action done while unlocked asks for again (the PIN where it can, since every copy of the master password is
+   * one more exposure): `{pin}`, the PIN, when one opens Sixkey now (RestartAdmin.confirmPin: counted with the lock
+   * screens' tries; refused with pin_wrong and the tries left as its message, pin_typo for one that is not 4 to 8
+   * digits, pin_exhausted for the 5th wrong one, pin_ended when it no longer confirms: the master password then), or
+   * the master password itself (requireMasterPassword: a wrong one refused with wrong_secret and recorded; a device-key
+   * vault needs none).
+   */
+  async confirmSecret(secret: Secret): Promise<void> {
+    if (typeof secret === "string") return this.requireMasterPassword(secret);
+    const r = await new RestartAdmin(this)
+      .confirmPin(secret.pin)
+      .catch((): PinConfirm => ({ ok: false, reason: "ended" }));
+    if (r.ok) return;
+    if (r.reason === "wrong") throw new ServiceError("pin_wrong", String(r.triesLeft));
+    throw new ServiceError(
+      r.reason === "malformed" ? "pin_typo" : r.reason === "exhausted" ? "pin_exhausted" : "pin_ended",
+    );
+  }
+
+  /**
+   * The settings page calls this once an export has been written (H3, H6). Never throws; an unknown kind adds nothing:
+   * checked here, since the record itself knows a kind by its form only (security-log.ts isKind), and `export_${kind}`
+   * of any word has that form.
+   */
+  async recordExport(kind: ExportKind): Promise<void> {
+    if (kind === "encrypted" || kind === "plain" || kind === "subset") await this.record(`export_${kind}`);
+  }
+
+  /**
+   * Empty the security log (it keeps one log_cleared entry). The only way the pages can: the master password is checked
+   * first (verifyPassword, so a wrong one is refused and recorded), because the person the log warns about is someone at
+   * this browser without it, locked or not. A device-key vault has no password, and anyone at it can open the vault
+   * anyway, so there it needs none (`password` is ignored). With no readable vault (bad_state) it is refused: there is
+   * nothing to prove ownership of. A failure to write rejects; nothing is cleared then.
+   */
+  async clearSecurityLog(secret: Secret): Promise<void> {
+    await this.confirmSecret(secret); // the master password, or the PIN
+    await this.security?.clear();
+  }
+
+  // ---- reading and editing the vault ---------------------------------------------------------
+
+  async read(): Promise<{ vault: Vault; recovered?: StorageEvent }> {
+    const r = await this.store.load();
+    if (r.status !== "ok") throw new ServiceError("bad_state", r.status);
+    const vk = await this.requireVk(r.gen.keyring);
+    const opened = await this.store.openVault(vk);
+    if (!hasDevice(r.gen.keyring))
+      await this.store.scrubStaleDeviceKey().catch((e) => this.diag("stale device key check failed", e));
+    return opened.recovered ? { vault: opened.vault, recovered: opened.recovered } : { vault: opened.vault };
+  }
+
+  // ---- master password and recovery -----------------------------------------------------------
+
+  private requirePolicy(password: string): void {
+    if (!checkPasswordPolicy(password).ok) throw new ServiceError("weak_password");
+  }
+
+  /**
+   * Turn on the master password for a vault made before it was required (a device-key vault; new vaults always start
+   * with one). The vault key is replaced (so a copy that still holds the old device-wrapped key cannot open anything
+   * current), the device key is deleted, the other slot and all snapshots are rewritten, and the old key is kept only
+   * inside the new keyring. The recovery code, to be shown once, goes to `deliver.onCode` as soon as the change has
+   * committed (CodeDelivery).
+   */
+  async enableMasterPassword(password: string, deliver: CodeDelivery): Promise<void> {
+    this.requirePolicy(password);
+    let oldVk!: Vk;
+    let newVk!: Vk;
+    let recoveryCode!: string;
+    let format: PwFormatRecord | null = null;
+    await this.store.transact(async (cur, info) => {
+      if (!cur) throw new ServiceError("bad_state", "no vault");
+      if (!hasDevice(cur.keyring)) throw new ServiceError("already_protected");
+      oldVk = await unlockWithDevice(cur.keyring);
+      const plain = await decryptVault(cur.envelope, oldVk);
+      const r = await rekey(cur.keyring, oldVk, password, this.ctx);
+      newVk = r.vk;
+      recoveryCode = r.recoveryCode;
+      format = formatRecord(r.keyring, password);
+      const envelope = await encryptVault(
+        plain,
+        newVk,
+        { vaultId: cur.envelope.vaultId, rev: cur.envelope.rev + 1 },
+        this.rng,
+      );
+      return { envelope, keyring: await this.capped(r.keyring, info) };
+    });
+    await this.committed("password_enabled", newVk, { oldVk, code: recoveryCode, deliver });
+    await this.saveFormat(format);
+  }
+
+  /**
+   * New key, same password, new recovery code (to `deliver.onCode`). For when the old key may have been exposed.
+   */
+  async rotateKey(password: string, deliver: CodeDelivery): Promise<void> {
+    let oldVk!: Vk;
+    let newVk!: Vk;
+    let recoveryCode!: string;
+    let format: PwFormatRecord | null = null;
+    await this.guarding("unlock_failed", () =>
+      this.store.transact(async (cur, info) => {
+        if (!cur) throw new ServiceError("bad_state", "no vault");
+        if (hasDevice(cur.keyring)) throw new ServiceError("not_protected");
+        const opened = await this.unlockWith2(cur.keyring, password);
+        oldVk = opened.vk;
+        const plain = await decryptVault(cur.envelope, oldVk);
+        // The same password, re-wrapped: the spelling that opened the keyring (the stored one), never a looser one typed
+        // for it, which would otherwise become the password from now on.
+        const r = await rekey(cur.keyring, oldVk, opened.password, this.ctx);
+        newVk = r.vk;
+        recoveryCode = r.recoveryCode;
+        format = formatRecord(r.keyring, opened.password); // a new salt: the hint is written again for it
+        return {
+          envelope: await encryptVault(
+            plain,
+            newVk,
+            { vaultId: cur.envelope.vaultId, rev: cur.envelope.rev + 1 },
+            this.rng,
+          ),
+          keyring: await this.capped(r.keyring, info),
+        };
+      }),
+    );
+    await this.committed("key_rotated", newVk, { oldVk, code: recoveryCode, deliver });
+    rotatedHere.set(this, { vkId: newVk.id, at: this.now() });
+    await this.saveFormat(format);
+  }
+
+  /**
+   * After rekey (which adds the retired key and never drops one), at most KEYRING_PREVIOUS_MAX previous keys:
+   * capPrevious keeps the last 64 in list order, so the key just retired always stays. Only when no key-change cleanup
+   * is pending: the key it drops could still be the only one to some copy a cleanup has not reached yet: the rotation
+   * is refused (cleanup_pending) and writes nothing; the next open or unlock finishes that cleanup (the marker asks for
+   * it), and the rotation can then be made. Inside the transact (the lock). Reads nothing unless the list is full.
+   */
+  private async capped(keyring: Keyring, info: TransactInfo): Promise<Keyring> {
+    if (keyring.previous.length <= KEYRING_PREVIOUS_MAX) return keyring;
+    if (await info.cleanupPending()) throw new ServiceError("cleanup_pending");
+    return capPrevious(keyring);
+  }
+
+  /** The vault key and the spelling of the password that opened it (openWithPassword); wrong_secret if neither did. */
+  private async unlockWith2(keyring: Keyring, password: string): Promise<{ vk: Vk; password: string }> {
+    try {
+      return await openWithPassword(keyring, password);
+    } catch (e) {
+      if (e instanceof CryptoError && e.code === "unwrap_failed") throw new ServiceError("wrong_secret");
+      throw e;
+    }
+  }
+
+  /**
+   * The key change is committed before this runs, so a failure here must not look like a failed operation: the caller
+   * would lose the new recovery code. Whatever is left over is finished at the next unlock (housekeeping).
+   */
+  private async scrubQuietly(held: readonly Vk[], newVk: Vk): Promise<Keyring | null> {
+    try {
+      return await this.scrub(held, newVk);
+    } catch (e) {
+      this.diag("key change cleanup incomplete", e);
+      return null;
+    }
+  }
+
+  /** The cleanup after a key change; returns the keyring it ran under (the one just committed), or null. */
+  private async scrub(held: readonly Vk[], newVk: Vk): Promise<Keyring | null> {
+    const r = await this.store.load();
+    if (r.status !== "ok") return null;
+    // The transact above wrote the key-change marker before it committed; this clears it once everything is rewritten.
+    const done = await this.finishKeyChanges(newVk, r.gen.keyring, held);
+    if (!done.done) this.diag("key change cleanup incomplete");
+    return r.gen.keyring;
+  }
+
+  /**
+   * Everything after a key change has committed. The change is made, so from here on nothing reports a failure
+   * (SYNC-DESIGN I2: a page that dies or a session that cannot be stored means "locked, enter the password"):
+   *   1. a new recovery code goes to the page (CodeDelivery.onCode) before anything else is written;
+   *   2. the security log's entry, right after it: seeing the code implies the entry, so a page closed while the
+   *      cleanup runs cannot leave a new code, a rotation or a reset unrecorded. The log has its own key and lock, and
+   *      never throws; the marker does not cover it, so it must not wait for the cleanup;
+   *   3. the session under the key, unless the caller is already unlocked with it (`session: false`); a write that fails
+   *      is logged, and after a rotation the old key is taken out of session storage (best effort);
+   *   4. the cleanup, through the one entry point: the other slot, the keyring copy, the mirror and the snapshots move
+   *      to the new keyring (also after a new password or recovery code of the same key, whose old wrap still opens the
+   *      data there); a failure is logged and the marker finishes it at the next open or unlock.
+   * Every caller is a key event of this page's own, its secret just typed here (a new or changed master password, a
+   * reset, a new recovery key, a rotation): it opens the PIN record's "the PIN alone turns it back on" for a while
+   * (rotated.ts rewrappedHere).
+   */
+  private async committed(
+    kind: SecurityKind,
+    vk: Vk,
+    o: {
+      oldVk?: Vk;
+      code?: string;
+      deliver?: CodeDelivery;
+      session?: boolean;
+    } = {},
+  ): Promise<void> {
+    if (o.code !== undefined && o.deliver) {
+      try {
+        o.deliver.onCode(o.code);
+      } catch (e) {
+        this.diag("onCode failed", e);
+      }
+    }
+    await this.record(kind);
+    const held = [o.oldVk ?? vk];
+    // A hard lock for the gate's arming: every key event (a new password, a reset, a new recovery code, a rotation).
+    // The next master password arms it again; sk_pin itself moves to a new key with the cleanup (pin-store.ts).
+    await this.endQuickQuietly();
+    if (o.session !== false) {
+      try {
+        await this.startSession(vk);
+      } catch (e) {
+        this.diag("session not stored after a key change", e);
+        if (held.some((k) => k.id !== vk.id)) await this.session.clear().catch(() => undefined);
+      }
+    }
+    const keyring = await this.scrubQuietly(held, vk);
+    // the PIN's record: any re-wrap or new key pauses it, its wrap set aside (no old key material on disk; a record
+    // still of these keys is left as it is) until the next master password makes it again; and after this page's own
+    // key event, its secret just typed, for a while the PIN alone turns it back on here (rotated.ts,
+    // pin-restart-admin.ts), as one touch does for Touch ID after a key change
+    if (keyring && this.pins)
+      await setAsideRestart(this.pins, keyring).catch((e: unknown) => this.diag("PIN record not paused", e));
+    if (keyring) rewrappedHere.set(this, { vkId: keyring.vkId, wraps: wrapsTag(keyring), at: this.now() });
+  }
+
+  /**
+   * Change the password; the old one must be given. Only the password wrap changes, the data is untouched. The cleanup
+   * after it takes the old wrap out of the other slot, the keyring copy and the mirror.
+   */
+  async changePassword(oldPassword: string, newPassword: string): Promise<void> {
+    this.requirePolicy(newPassword);
+    let vk!: Vk;
+    let format: PwFormatRecord | null = null;
+    await this.guarding("unlock_failed", () =>
+      this.store.transact(async (cur) => {
+        if (!cur) throw new ServiceError("bad_state", "no vault");
+        if (hasDevice(cur.keyring)) throw new ServiceError("not_protected");
+        vk = (await this.unlockWith2(cur.keyring, oldPassword)).vk;
+        const keyring = await changePasswordWrap(cur.keyring, vk, newPassword, this.ctx); // the new one exactly as given
+        format = formatRecord(keyring, newPassword);
+        return { envelope: cur.envelope, keyring };
+      }),
+    );
+    await this.committed("password_changed", vk);
+    await this.saveFormat(format);
+  }
+
+  /**
+   * Forgot the password, step one (the pattern of prepareKeys): the recovery code opens the vault key, and a new
+   * password is wrapped around it in memory; the recovery wrap is kept as it is, so the recovery key the person just
+   * typed goes on working (a new recovery key would be one more thing to save, for no gain; `recoveryCode` is "").
+   * Nothing of the vault is written; commitReset writes it, which the page (src/options/Reset.tsx) does at once. The
+   * key derivations run here, outside the vault lock.
+   * A wrong code is recorded (recovery_failed) and refused (wrong_secret); one that is not even well-formed is a typo,
+   * not a guess, and is not recorded. The new password is held to the policy first, before any guess is counted. A code
+   * that is accepted is recorded at once (recovery_used, as at the lock screen): otherwise whoever holds it could
+   * learn it is valid here, go Back, and leave no entry.
+   */
+  async prepareReset(code: string, newPassword: string): Promise<PreparedReset> {
+    this.requirePolicy(newPassword);
+    const r = await this.store.load();
+    if (r.status !== "ok") throw new ServiceError("bad_state", r.status);
+    let vk: Vk;
+    try {
+      vk = await unlockWithRecoveryCode(r.gen.keyring, code);
+    } catch (e) {
+      if (e instanceof CryptoError && e.code === "unwrap_failed") {
+        await this.record("recovery_failed");
+        throw new ServiceError("wrong_secret");
+      }
+      throw e;
+    }
+    await this.record("recovery_used"); // accepted: before the new keys are made
+    const keyring = await setPassword(r.gen.keyring, vk, newPassword, this.ctx);
+    const handle: PreparedReset = Object.freeze({ recoveryCode: "" });
+    preparedResets.set(handle, {
+      base: canonicalJson(r.gen.keyring),
+      keyring,
+      vk,
+      format: formatRecord(keyring, newPassword),
+    });
+    return handle;
+  }
+
+  /**
+   * Step two: write the reset prepareReset made, once the user has confirmed the new code is saved. Unlocked with the new
+   * password afterwards (a session that cannot be stored means unlocking with it: the page then says so). Refused with
+   * bad_state, writing nothing, if the vault's keys changed since step one (a reset, a new code or a rotation in another
+   * page: the code on screen will never work, start again), or if the handle was already used. A write that landed
+   * although it reported a failure is recognised by a retry with the same handle and counts as done, as makeVault does.
+   * The handle is spent once the change has committed. There is no one-call reset: every reset shows its code before it
+   * is written, in the settings tab (popup: the button opens it).
+   */
+  async commitReset(prepared: PreparedReset): Promise<void> {
+    const p = preparedResets.get(prepared);
+    if (!p) throw new ServiceError("bad_state", "reset already used");
+    const mine = canonicalJson(p.keyring);
+    try {
+      await this.store.transact(async (cur) => {
+        if (!cur) throw new ServiceError("bad_state", "no vault");
+        const now = canonicalJson(cur.keyring);
+        if (now === mine) throw LANDED; // this very reset, written by an attempt that reported an error
+        if (now !== p.base) throw new ServiceError("bad_state", "keys changed meanwhile");
+        return { envelope: cur.envelope, keyring: p.keyring };
+      });
+    } catch (e) {
+      if (e !== LANDED) throw e;
+    }
+    preparedResets.delete(prepared);
+    await this.committed("password_reset", p.vk);
+    await this.saveFormat(p.format);
+  }
+
+  /**
+   * Issue a fresh recovery code (the old one stops working; the new one goes to `deliver.onCode`). Needs an unlocked vault
+   * AND the master password (H3): a recovery code resets the master password, so making one is as strong as knowing
+   * it, and someone at an unlocked browser without it must not get one. The password is checked first, as verifyPassword
+   * does (outside the vault lock; a wrong one is refused with wrong_secret and recorded as unlock_failed; "" is a typo and
+   * not recorded). A device-key vault has no master password (not_protected): anyone at it can open the vault anyway,
+   * so there `password` is ignored, as in clearSecurityLog and the export.
+   */
+  async newRecoveryCode(secret: Secret, deliver: CodeDelivery): Promise<void> {
+    await this.confirmSecret(secret); // the master password, or the PIN
+    let recoveryCode!: string;
+    let vk!: Vk;
+    await this.store.transact(async (cur) => {
+      if (!cur) throw new ServiceError("bad_state", "no vault");
+      vk = await this.requireVk(cur.keyring);
+      const r = await setRecovery(cur.keyring, vk, this.ctx);
+      recoveryCode = r.recoveryCode;
+      return { envelope: cur.envelope, keyring: r.keyring };
+    });
+    // Already unlocked with this key: no session to write.
+    await this.committed("recovery_code_new", vk, { code: recoveryCode, deliver, session: false });
+  }
+
+  // ---- restoring and importing ---------------------------------------------------------------
+
+  /**
+   * Adopt a backup as this install's vault. Only for a fresh install or when stored data is unreadable. It keeps the
+   * backup's vault id (identity matters once sync exists), so the keys must have been prepared with that id. The
+   * accounts are written under the master password from the start: never under a device key, whose old copies the
+   * browser's database could keep on disk next to the real secrets (SYNC-DESIGN H1).
+   * Never replaces a readable vault: use importBackup for that. `after`: called with the generation written, inside the
+   * store's lock (the transact's afterCommit; not when an earlier attempt with these keys had written it already).
+   */
+  async restoreBackup(
+    backup: Vault,
+    keys: PreparedKeys,
+    choice: FirstRunChoice = {},
+    after?: (gen: Generation) => void,
+  ): Promise<void> {
+    if (this.keysOf(keys).keyring.vaultId !== backup.vaultId)
+      throw new ServiceError("bad_state", "keys were prepared for another vault id");
+    const clamped = clampVault(backup, this.now());
+    await this.makeVault(
+      keys,
+      choice,
+      ["empty", "lost"],
+      (keyring, vk) => encryptVault(serializeVault(clamped), vk, { vaultId: keyring.vaultId, rev: 0 }, this.rng),
+      after,
+    );
+  }
+
+  /**
+   * Bring a backup into an existing vault. The same vault (an older copy of it): merged, so edits and deletions on both
+   * sides are kept. A different vault: its accounts are added as new entries, skipping ones already present. `after`:
+   * called with the generation committed, inside the store's lock (ServiceCore.mutate).
+   */
+  async importBackup(
+    backup: Vault,
+    after?: (gen: Generation) => void,
+  ): Promise<{ mode: "merged" | "added"; added: number }> {
+    let result = { mode: "merged" as "merged" | "added", added: 0 };
+    await this.mutate((vault, clock, now) => {
+      if (backup.vaultId === vault.vaultId) {
+        const merged = mergeVaults(vault, clampVault(backup, now));
+        observeVault(clock, merged);
+        result = { mode: "merged", added: merged.entries.length - vault.entries.length };
+        return merged;
+      }
+      // Purged or trashed entries are not imported; one already here (by identity, issuer and label, in the trash too) is skipped.
+      const a = addAccountsFrom(vault, backup, clock, "all");
+      result = { mode: "added", added: a.added };
+      return a.vault;
+    }, after);
+    return result;
+  }
+
+  /**
+   * Erase accounts for good: the secret is removed from the vault and from every copy Sixkey itself keeps (the previous
+   * slot, rolling and daily snapshots, the mirror). Copies in files the user exported are not touched, and the browser's
+   * database may keep old bytes on disk until it compacts (see docs/security/local-vault.md). The master password first
+   * (requireMasterPassword): a wrong one is refused (wrong_secret, recorded) and nothing is erased.
+   */
+  async purgeForever(ids: string[], secret: Secret): Promise<void> {
+    // irreversible: never on the strength of an open page alone; the master password or the PIN typed again
+    await this.confirmSecret(secret);
+    if (ids.length === 0) return;
+    const device = await this.settings.deviceId();
+    const purgeIn = (vault: Vault, clock: Clock): Vault =>
+      ids.reduce((v, id) => (v.entries.some((e) => e.id === id && !isPurged(e)) ? purgeEntry(v, id, clock) : v), vault);
+    // The accounts erased, by identity: a copy of another vault under a key held here has them under other
+    // ids, so there they are found by identity. Only the server sync's join, which no build has, made such
+    // copies (kept re-encrypted for "find accounts", SYNC-DESIGN §3.5); a developer profile that joined may
+    // still hold one among its snapshots.
+    const gone = new Set<string>();
+    await this.mutate((vault, clock) => {
+      for (const e of vault.entries) {
+        const k = ids.includes(e.id) ? entryIdentity(e) : null;
+        if (k !== null) gone.add(k);
+      }
+      return purgeIn(vault, clock);
+    });
+    const purgeOther = (vault: Vault, clock: Clock): Vault =>
+      vault.entries.reduce((v, e) => {
+        const k = entryIdentity(e);
+        return k !== null && gone.has(k) ? purgeEntry(v, e.id, clock) : v;
+      }, vault);
+    const r = await this.store.load();
+    if (r.status !== "ok") return;
+    const vk = await this.requireVk(r.gen.keyring);
+    const olds = await unwrapPreviousVks(r.gen.keyring, vk);
+    const vaultId = r.gen.keyring.vaultId;
+    await this.store.rewriteForKeyChange(
+      async (env: EncryptedVault) => {
+        const key = [vk, ...olds].find((k) => k.id === env.vkId);
+        if (!key) return null;
+        const vault = deserializeVault(await decryptVault(env, key));
+        const clock = createClock(device, { now: this.now });
+        observeVault(clock, vault);
+        // Under the current key: an old-key copy waiting for a key-change cleanup is moved on, not dropped. Not the
+        // whole other-vault copy: the rest of its deleted accounts may still be wanted back.
+        const next = env.vaultId === vaultId ? purgeIn(vault, clock) : purgeOther(vault, clock);
+        return encryptVault(serializeVault(next), vk, { vaultId: env.vaultId, rev: env.rev }, this.rng);
+      },
+      { all: true },
+    );
+  }
+
+  async lastBackupAt(): Promise<number | null> {
+    return this.settings.getLastBackup();
+  }
+
+  async markBackedUp(): Promise<void> {
+    await this.settings.setLastBackup(this.now());
+  }
+
+  /**
+   * Begin again with an empty vault when stored data is unreadable and no backup exists, under keys from prepareKeys.
+   * This overwrites whatever unreadable remains are left, so the UI must put it behind an explicit confirmation.
+   */
+  async startOver(keys: PreparedKeys, choice: FirstRunChoice = {}): Promise<void> {
+    // makeVault checks again inside the lock: a backup restored from another page meanwhile must not be erased.
+    await this.makeVault(keys, choice, ["lost"], (keyring, vk) =>
+      encryptVault(serializeVault(emptyVault(keyring.vaultId)), vk, { vaultId: keyring.vaultId, rev: 0 }, this.rng),
+    );
+  }
+
+  async methods(): Promise<string[]> {
+    const r = await this.store.load();
+    return r.status === "ok" ? listMethods(r.gen.keyring) : [];
+  }
+
+  // exposed for tests and diagnostics
+  async currentGeneration(): Promise<Generation | null> {
+    const r = await this.store.load();
+    return r.status === "ok" ? r.gen : null;
+  }
+}
+
+export { StorageError };

@@ -1,0 +1,29 @@
+{
+  "recoveryTitle": {
+    "message": "Enter recovery key"
+  },
+  "resetTitle": {
+    "message": "Reset password"
+  },
+  "wrongRecovery": {
+    "message": "That recovery key does not match"
+  },
+  "resetLead": {
+    "message": "Set a new master password with your recovery key. The recovery key stays the same and keeps working."
+  },
+  "resetChanged": {
+    "message": "Your password or recovery key was changed in another window meanwhile, so nothing was changed here and the key that was shown will not work. Start again."
+  },
+  "pinTitle": {
+    "message": "Enter your PIN"
+  },
+  "pinTriesLeft": {
+    "message": "Tries left: $1. After that, the master password."
+  },
+  "pinEnded": {
+    "message": "The PIN can't be used now. Enter the master password."
+  },
+  "pinRetry": {
+    "message": "Sixkey locked meanwhile. Enter the PIN again."
+  }
+}
