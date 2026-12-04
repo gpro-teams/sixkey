@@ -182,7 +182,7 @@ const MANAGEMENT_CALLS = new Set(["getSelf"]);
 // What the finder's file may not contain, so it can do nothing but find boxes and type a code into them. Read as text of the
 // built file (minified in prod and e2e builds): the chrome API (it has no use for any), the network, storage, messages,
 // the clipboard, dynamic code, and anything that submits a form or presses a key. src/inject/otp.ts says why each is absent;
-// test/unit/autofill1-source-rules.test.ts holds the source to the same list.
+// test/unit/autofill-source-rules.test.ts holds the source to the same list.
 const ENGINE_FORBIDDEN = [
   /\bchrome\b/,
   /\bconsole\b/,
@@ -409,8 +409,8 @@ const DEV_SYNC_MARKER = "sixkey-dev-sync";
 // No build carries the Sync section or the developer sync page, nor the enrolment code they drove, so nothing a user of
 // any build can reach turns sync on. These string literals are that enrolment's own domain tags and key label (its
 // enroll-labels.ts, part of the server sync's client): names no other code uses (the device groups' join has labels of
-// its own), which survive minification. No source holds them (test/unit/m5-source-rules.test.ts); scripts/build.mjs
-// checks the bundler's module graph as well.
+// its own), which survive minification. No source holds them (test/unit/network-source-rules.test.ts);
+// scripts/build.mjs checks the bundler's module graph as well.
 const ENROLMENT_FINGERPRINTS = ["sixkey-enroll|2|", "sixkey-enroll-commit|2|", "sixkey/v2/enroll-key"];
 // The names of what the server sync's client left in a profile (src/platform/server-sync-leftovers.ts): its records in
 // chrome.storage.local, its identity's database and its alarms. Only the dev and e2e builds' worker names them, to
@@ -874,7 +874,7 @@ for (const f of shipped)
 // the content script's second message, request v2's document pattern, the worker's records, the Fill strip's line for a
 // page's request, the gate's two popup keys (in the code and in the popup's catalog chunks; _locales, the full catalogs
 // for every build, is not a script), and the surface's input delay. With the gate open, each is where it belongs.
-// test/unit/autofill1-check-dist.test.ts tampers with every mark, both ways.
+// test/unit/autofill-check-dist.test.ts tampers with every mark, both ways.
 {
   const marks = {
     "sk-af-open": [swRel], // the click's message (sender-policy.ts, content-channel.ts)
@@ -1077,7 +1077,7 @@ for (const f of shipped)
 }
 
 // The prod build: no developer marker in any shipped file. Every build: no developer sync page, and no enrolment code
-// (so nothing a user can reach turns sync on, SYNC-DESIGN §9 M5/M6).
+// (so nothing a user can reach turns sync on, SYNC-DESIGN §9).
 if (prod)
   for (const f of shipped) {
     const text = /\.js$/.test(f.rel) ? f.text.replace(RESERVED_NAMES_LIST, "") : f.text;
@@ -1860,7 +1860,7 @@ if (testBuild) {
 // (scripts/plugin-pages.mjs), so what is held to LAZY_PAGE_GZ below is a vault's view with it, the device
 // unlock's and the PIN after a restart's text (messages.py PLUGINS_VIEW). Not the most one page can hold: the first-run
 // wizard, which a vault's page can draw too, adds the firstrun part, which is counted in "every part" (FULL_CATALOG_GZ)
-// but not here (budget work 3's notes say why).
+// but not here.
 // The grant store's code and text are in no page's static graph (its store's own key, sk_plugins_overlay, is named only
 // by lazy chunks and the worker), and the worker opens no port (runtime.connect).
 {

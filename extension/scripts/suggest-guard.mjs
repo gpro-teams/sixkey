@@ -3,7 +3,7 @@
 // src/inject/suggest.ts's import of ./suggest-ui resolves to an empty module of this plugin's, and the build fails if
 // its module graph holds either module all the same (a static import left behind a dead branch still loads the module,
 // so the bundler's tree-shaking alone is not the guard). With the gate open, it does nothing.
-// Exported for its test (test/unit/autofill4b-build.test.ts).
+// Exported for its test (test/unit/suggest-guard.test.ts).
 const UI = /[\\/]src[\\/]inject[\\/]suggest-(?:ui|arm)\.ts$/;
 export const SUGGEST_OFF = "\0sixkey-suggest-off";
 

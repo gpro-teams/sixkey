@@ -4,7 +4,7 @@
 //     baseline only (a bundle of another kind gives nothing); nothing on a failed read or a page that is no http(s) page;
 //   - the e2e build's bundle adds its test host (test/fixtures/rules/appends.json) to Apple's;
 //   - the Fill card (Fill.tsx FillBar, RowFill), drawn into a minimal document over a stand-in chrome.* as in
-//     autofill1-fallbacks.test.ts: on such a site, where no code box is found, the strip says the note (in place of the
+//     fill-fallbacks.test.ts: on such a site, where no code box is found, the strip says the note (in place of the
 //     "no code box" advice, whatever made it: no box, a frame of another site, too many boxes), and so does a Fill
 //     press under its card; where a box is found, the strip says so and no note is drawn; on any other host, the texts
 //     are the usual ones; the press and its calls are the same with the note as without.

@@ -1,4 +1,4 @@
-// M5's rules about the source (SYNC-DESIGN §4.9, §7) for an extension without the server sync's client: what holds by
+// Rules about the source (SYNC-DESIGN §4.9, §7) for an extension without the server sync's client: what holds by
 // construction, so that no run-time test would notice a new line breaking it. Comments are not code.
 //   - `fetch` in exactly the allowed places: the read of the extension's own package file (platform/package-data.ts: no
 //     network) and the site rules' updater's one read (behind its release gate); no sync or Google transport;
@@ -37,7 +37,7 @@ const importers = (re: RegExp) =>
     .sort();
 const checkDist = readFileSync(join(EXT, "scripts/check-dist.mjs"), "utf8");
 
-describe("M5 source rules", () => {
+describe("network source rules", () => {
   it("`fetch` in exactly the allowed places: the package file's read and the site rules' updater's, no transport", () => {
     const ident = () => /(?<![\w$.\-/"'`])fetch(?![\w$\-])/g; // the global, not a property, a path or another word
     const users = ts.filter((f) => ident().test(code(f.text))).map((f) => f.path);

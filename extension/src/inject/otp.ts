@@ -11,7 +11,7 @@
 //              them alone;
 //   fill(...)  types one code into a box that inspect() found, after checking where it is;
 //   of(el)     the token of the box (or group) the element is, as the last inspect() found it, or null; reads nothing.
-// The rules this file keeps (test/unit/autofill1-source-rules.test.ts holds the source to them, the e2e tests hold the
+// The rules this file keeps (test/unit/autofill-source-rules.test.ts holds the source to them, the e2e tests hold the
 // behaviour):
 //   - no imports (but the type of the hint, which the build erases), no `chrome` API, no network, no storage, no messages, no timers that outlive a call: the code arrives
 //     as an argument of fill() and leaves only in the box's value, and the file never hands anything back to the page;

@@ -3,7 +3,7 @@
 // here; and both the file and the build's text must keep what the shipped data requires: the OpenSubtitles notice of
 // @zxcvbn-ts/language-en verbatim, the EFF word list's own licence (its package labels it MIT), the fonts' licence text,
 // and each word list's attribution and its licence's URI, which both licences accept in place of a copy of their text.
-// check-dist checks the built THIRD-PARTY-NOTICES.txt again (test/unit/m5-check-dist-tamper.test.ts).
+// check-dist checks the built THIRD-PARTY-NOTICES.txt again (test/unit/check-dist-tamper.test.ts).
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";

@@ -1,6 +1,6 @@
 // TOTP autofill: the finder's scoring (src/inject/otp.ts). The scoring is a pure function of what is read from one box,
 // so it is tested here on those readings; the reading of a real page, the segmented groups, the framework setters and
-// the fill are tested in a real browser (test/e2e/autofill-engine.spec.ts, autofill1.spec.ts).
+// the fill are tested in a real browser (test/e2e/autofill-engine.spec.ts, fill-click.spec.ts).
 import { describe, expect, it } from "vitest";
 import { covered, LEAD, score, THRESHOLD, type Feat } from "../../src/inject/otp";
 

@@ -66,7 +66,7 @@ async function tabAt(p: Profile, url: string): Promise<Page> {
   await page.bringToFront();
   return page;
 }
-/** Whether the page runs Sixkey's content script: the finder is there in Sixkey's world (as autofill2-content.spec.ts). */
+/** Whether the page runs Sixkey's content script: the finder is in Sixkey's world (as suggest-content.spec.ts). */
 async function hasContentScript(p: Profile, page: Page): Promise<boolean> {
   const s = await page.context().newCDPSession(page);
   const ids: number[] = [];

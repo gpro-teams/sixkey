@@ -2,12 +2,12 @@
 // possible paid cloud). Held here:
 //   - the tree: none of the client's modules, its worker, bridge, transport, API origin and permission, its badge's
 //     text, its pairing code, its tests' harness and live suite; no script and no source names its define or its API origin;
-//     the build's graph guard names its paths to refuse them (test/unit/m5-build-guard.test.ts builds them back in);
+//     the build's graph guard names its paths to refuse them (test/unit/build-guard.test.ts builds them back in);
 //   - the one-time removal of what it left in a profile (src/platform/server-sync-leftovers.ts): exactly its six
 //     records, its identity's database and its four alarms, nothing else; what is not there is not written; and the worker runs it at an
 //     install or an update in the dev and e2e builds only (their define), never in the store or test builds, whose files
-//     check-dist holds to none of its names (test/unit/m5-check-dist.test.ts has the mutant).
-// check-dist's own rule (no API origin in any shipped file of any build) is test/unit/m5-check-dist.test.ts's.
+//     check-dist holds to none of its names (test/unit/check-dist.test.ts has the mutant).
+// check-dist's own rule (no API origin in any shipped file of any build) is test/unit/check-dist.test.ts's.
 import "fake-indexeddb/auto";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";

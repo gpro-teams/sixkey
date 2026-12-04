@@ -461,7 +461,7 @@ describe("PasswordFields and its callers (source rules)", () => {
   });
   it("the master password: the user's own first, 'Generate for me' secondary after it; a backup file: the generator first and primary; nothing blocks pasting", () => {
     // one generator and one box, placed before the fields for a backup file and after them otherwise (the DOM order is
-    // password-fields-dom.test.ts's)
+    // own-password-dom.test.ts's, "PasswordFields: which comes first")
     expect(fields).toMatch(/const ownFirst = p\.purpose !== "file";/);
     expect(fields).toMatch(/class=\{ownFirst \? "btn sm ghost" : "btn"\}\s+id=\{`\$\{id\}-gen`\}/);
     const pwField = fields.indexOf("id={`${id}-pw`}");

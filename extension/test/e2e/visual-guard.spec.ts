@@ -107,11 +107,11 @@ const found: string[] = [];
 
 /**
  * The popup or the side panel's page in a tab, with the tab's address and the finder's answers stubbed (the real ones are
- * autofill1.spec.ts's): `mode` is what the page looks like to the finder (found: one box; none: no box; blocked: a page that
- * cannot be scripted; two: two boxes that look alike; digits: the page refuses the code's length; moved: the box went away
- * after the code went in; slowlook, slowfill: the page does not answer the look, or the fill, in time: the extension's 8 s
- * limit is made 50 ms here; gated: storage.local cannot be closed to the page's scripts: STORAGEGATE's second layer, kept
- * since Chrome 140 is the minimum).
+ * fill-click.spec.ts's): `mode` is what the page looks like to the finder (found: one box; none: no box; blocked: a
+ * page that cannot be scripted; two: two boxes that look alike; digits: the page refuses the code's length; moved: the
+ * box went away after the code went in; slowlook, slowfill: the page does not answer the look, or the fill, in time:
+ * the extension's 8 s limit is made 50 ms here; gated: storage.local cannot be closed to the page's scripts:
+ * STORAGEGATE's second layer, kept since Chrome 140 is the minimum).
  */
 async function fillPage(p: Profile, surface: "popup" | "panel", mode: string, url: string): Promise<Page> {
   // `scripting` held, as after a first Fill click (it is optional): the finder's answers are stubbed on it below
@@ -458,7 +458,7 @@ for (const lang of ["en", "zh_CN"] as const)
     await lookPanel.close();
 
     // TOTP autofill: the Fill button's states on that page, in the popup and in the side panel's widths. The page
-    // is a stand-in (the tab's address and the finder's answers are stubbed; the real ones are autofill1.spec.ts's)
+    // is a stand-in (the tab's address and the finder's answers are stubbed; the real ones are fill-click.spec.ts's)
     for (const [mode, url, where] of [
       ["found", "https://github.com/login", "a code box found"],
       ["none", "https://github.com/login", "no code box found"],

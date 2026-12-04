@@ -1,7 +1,7 @@
 // scripts/plugin-pages.mjs, check-dist's rule on where the plugin platform's text and code can load, against small
 // builds made up here, no real build needed: the three pages, a shared chunk, each kind of page's lazy plugin chunk and
 // its text per language. The pristine one passes; each way to break it and the rule's other cases fail with their line.
-// m5-check-dist.test.ts holds a real build to the rule once (an entry chunk that names another page's catalog file), so
+// check-dist.test.ts holds a real build to the rule once (an entry chunk that names another page's catalog file), so
 // check-dist is known to call it. Also the change list's text, which only the change list's own view
 // (assets/plugin-changes-*.js) may name, and its ways to break.
 // The build has one kind, the autofill switch's (plugins); the made-up builds here keep three kinds (KINDS), which take

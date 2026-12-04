@@ -1,7 +1,7 @@
 // The service worker's idle auto-lock alarm does not depend on the session quick unlock's code (sw.ts): its expiry step
 // has an alarm of its own, so a rejection there (a storage.session read that fails, a lock request that rejects) never
 // leaves the idle alarm unarmed, which would leave an idle vault unlocked until some page looks. Harness: the fake
-// chrome of test/unit/m5-sw-wiring.test.ts.
+// chrome of test/unit/sw-wiring.test.ts.
 import "fake-indexeddb/auto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 

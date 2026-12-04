@@ -167,7 +167,7 @@ describe("the boundary: autofill reaches a code through the platform's gate only
     expect([...seen.keys()].filter(computedImport)).toEqual([]);
     // and nothing on the fill path makes a MAC of its own (a new code maker outside MAKERS). The fill
     // path is every autofill module but the Settings page (options/Misc.tsx), which never fills (fillCand has two
-    // callers, executeScript one module: autofill1-source-rules) and reaches the vault's service and the grant store as
+    // callers, executeScript one module: autofill-source-rules) and reaches the vault's service and the grant store as
     // every settings page does. The grant store's own MAC (core/plugins/grants.ts, its tag) is reached from the fill path
     // only through the gate, so this walk never meets it:
     const fill = reach(FILL, GATE);

@@ -1,6 +1,6 @@
 // scripts/sw-order.mjs, the check on the BUILT service worker: the first three calls of its top-level code are
 // storage.local.setAccessLevel, storage.session.setAccessLevel and storage.sync.setAccessLevel (the backup in Chrome's
-// sync storage). Here it is tried on small stand-in bundles; test/unit/m5-check-dist.test.ts runs check-dist on real
+// sync storage). Here it is tried on small stand-in bundles; test/unit/check-dist.test.ts runs check-dist on real
 // builds altered to break the order.
 import { describe, expect, it } from "vitest";
 // @ts-expect-error a plain .mjs script with no type declarations

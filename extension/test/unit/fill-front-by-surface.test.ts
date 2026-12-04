@@ -5,7 +5,7 @@
 //     that window reported unfocused, and fills nothing when another tab is in front;
 //   - the side panel's Fill and the shortcut's fill (fill-command.ts) ask inFront: an unfocused window gets nothing.
 // The Fill chunk is drawn into a minimal document (test/helpers/mini-dom.ts) over a stand-in chrome.*, as in
-// autofill1-fallbacks.test.ts; the shortcut's fillOnTab is called directly.
+// fill-fallbacks.test.ts; the shortcut's fillOnTab is called directly.
 import { h, render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

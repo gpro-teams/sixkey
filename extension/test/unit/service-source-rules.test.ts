@@ -1,6 +1,6 @@
-// M2's rules about the source that hold in an extension without the server sync's client: what holds by construction
-// and that no run-time check would notice a new line breaking. Comments are not code. (scripts/build.mjs's graph guard
-// and check-dist keep that client out.)
+// The service's rules about the source that hold in an extension without the server sync's client: what holds by
+// construction and that no run-time check would notice a new line breaking. Comments are not code. (scripts/build.mjs's
+// graph guard and check-dist keep that client out.)
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -38,7 +38,7 @@ function sites(re: RegExp, only?: (path: string) => boolean): string[] {
 // the service is two files: service-core.ts (what the popup builds) and service.ts (VaultService)
 const SERVICE_CODE = (p: string) => p === "core/service/service.ts" || p === "core/service/service-core.ts";
 
-describe("M2 source rules", () => {
+describe("the service's source rules", () => {
   it("finds the sources (so the rules are not vacuous), and none of the server sync's client", () => {
     for (const p of [
       "core/service/service.ts",
@@ -147,7 +147,7 @@ describe("the popup's own module graph: what scripts/catalog-keys.mjs reads from
     expect(popup.modules).not.toContain("src/core/service/service.ts");
     expect(popup.modules).not.toContain("src/platform/runtime.ts");
   });
-  it("the popup's catalog carries none of M2's settings-page text (the secK* labels, the cleanup_pending error text: scripts/i18n/m2.py)", () => {
+  it("the popup's catalog carries none of the security record's settings-page text (the secK* labels, the cleanup_pending error text: scripts/i18n/m2.py)", () => {
     const full = Object.keys(readCatalogs(resolve(__dirname, "../..")).en!);
     const pageOnly = ["errCleanupPending", "errNextCleanupPending"];
     for (const k of ["secKPrfEnrolled", ...pageOnly]) expect(full).toContain(k); // the full one does
@@ -196,7 +196,7 @@ describe("the security record's one version bump", () => {
     });
     expect(parseSecurityLog({ v: 3, entries: [] })).toBe("newer");
   });
-  it("one bump covers M2's kinds and the device unlock's; the wrong-guess count is still only wrong passwords and codes", () => {
+  it("one version bump covers the newer kinds and the device unlock's; the wrong-guess count is still only wrong passwords and codes", () => {
     for (const k of ["prf_enrolled", "prf_removed", "prf_failed"]) expect(SECURITY_KINDS, k).toContain(k);
     // the server sync's kinds are no kinds of this version (no kind nobody records); their entries in a record (a
     // developer profile's) are kept as a newer version's are, and counted as no guess
@@ -223,7 +223,7 @@ describe("the security record's one version bump", () => {
       entries: [{ at: 1, kind: "oath_on" }],
       failed: 0,
     });
-    // pin_failed, a wrong PIN, is a guess like a wrong password (and needs no version bump: M6's rule)
+    // pin_failed, a wrong PIN, is a guess like a wrong password (and needs no version bump)
     expect(FAILURES).toEqual(["unlock_failed", "recovery_failed", "pin_failed"]);
   });
 });

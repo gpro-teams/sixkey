@@ -1,7 +1,7 @@
 // The test build (scripts/build.mjs --test, npm run build:test, dist-test/): the store build for testing by hand, on one
 // computer or two, with its own name, a manifest key of its own (a fixed ID, so copies on two computers share their data
 // in Chrome sync) and the install-source check off; nothing else of it may differ from the store build. On real builds
-// in a temporary directory, as m5-check-dist.test.ts does: a test build passes check-dist --test and fails the prod
+// in a temporary directory, as check-dist.test.ts does: a test build passes check-dist --test and fails the prod
 // check, the store build fails check-dist --test, --test with another kind of build is refused, the pinned ID is the
 // key's, and the two builds' files are the same but for the manifest and what the install-source check's define changes.
 import { spawnSync } from "node:child_process";

@@ -4,7 +4,7 @@
 //
 // It reuses the service's own steps, taken from the service itself by element access (as device-unlock.ts does; TypeScript
 // allows it for exactly this): the session, the PIN store, the security record, requireVk, the hard lock. So there is one
-// copy of each rule, and test/unit/m2-source-rules.test.ts allows this access in these two files only.
+// copy of each rule, and test/unit/service-source-rules.test.ts allows this access in these two files only.
 import { CryptoError } from "../crypto/bytes";
 import { openWithPassword, type Keyring } from "../crypto/keyring";
 import { derivePinKek, newPinKdf, QUICK_TRIES, quickLive, sealPinRecord, wrapsTag } from "../crypto/pin";

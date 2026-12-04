@@ -20,7 +20,7 @@ function sources(dir = SRC): string[] {
     return statSync(p).isDirectory() ? sources(p) : /\.(ts|tsx)$/.test(n) ? [p] : [];
   });
 }
-/** The code without its comments (m2-source-rules.test.ts's way). */
+/** The code without its comments (service-source-rules.test.ts's way). */
 const code = (text: string) =>
   text
     .replace(/\/\*[\s\S]*?\*\//g, "")

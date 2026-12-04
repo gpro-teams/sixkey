@@ -31,6 +31,10 @@ const RULES: [RegExp, string][] = [
     /\b(GM2|A4R|FIXa2|FIXb|AFSWITCH)\b|\bK3-\d|\bAUTOFILL\d[a-z]? patch\b|\bpatch \d+[a-z]?\b|\u00a70\.0[a-z]/,
     "a plan or review round",
   ],
+  [
+    /\b[Bb]udget work \d|\b[Ss]tage [1-9][a-z]?\b|\b(autofill\d[a-z]?|m\d|budget\d|cloudbk)-[a-z]/,
+    "a plan or review round",
+  ],
 ];
 
 /** The comments of a file, line by line (1-based), and its test titles. */
@@ -101,6 +105,17 @@ describe("comments and test titles say what the code does, not how it came about
       const rel = relative(ROOT, p).split("\\").join("/");
       for (const { line, text } of texts(rel, readFileSync(p, "utf8")))
         for (const [re, what] of RULES) if (re.test(text)) found.push(`${rel}:${line}: ${what}: ${text.trim()}`);
+    }
+    expect(found).toEqual([]);
+  });
+  it("every test file a comment or a test title names is in the repository", () => {
+    const tests = new Set(files.map((p) => p.split(/[\\/]/).pop()!).filter((n) => /\.(test|spec)\.ts$/.test(n)));
+    const found: string[] = [];
+    for (const p of files) {
+      const rel = relative(ROOT, p).split("\\").join("/");
+      for (const { line, text } of texts(rel, readFileSync(p, "utf8")))
+        for (const [name] of text.matchAll(/[\w.-]+\.(test|spec)\.ts\b/g))
+          if (!tests.has(name)) found.push(`${rel}:${line}: ${name}`);
     }
     expect(found).toEqual([]);
   });

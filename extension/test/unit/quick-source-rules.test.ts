@@ -199,7 +199,7 @@ describe("the quick lock", () => {
     expect(m.commands).toEqual({
       _execute_action: { suggested_key: { default: "Alt+Shift+K" } },
       lock: { suggested_key: { default: "Alt+Shift+L" }, description: "__MSG_cmdLock__" },
-      // TOTP autofill: the Fill shortcut (test/unit/autofill1-source-rules.test.ts)
+      // TOTP autofill: the Fill shortcut (test/unit/autofill-source-rules.test.ts)
       fill: { suggested_key: { default: "Alt+Shift+F" }, description: "__MSG_cmdFill__" },
     });
     // (sidePanel: the side panel mode; not the shortcut's)

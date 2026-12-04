@@ -2,7 +2,7 @@
 // loads its text in parts (one chunk per part and language, each within its budget, exactly the generated file, reached
 // lazily by the settings page and never by the popup), no chunk of a full catalog exists, and Chrome's getMessage keys
 // have text. (No build has the Sync section's two catalogs: no-sync-section.test.ts.) Each altered copy breaks one rule
-// and must fail with that rule's message (as m5-check-dist.test.ts does for its own).
+// and must fail with that rule's message (as check-dist.test.ts does for its own).
 import { spawnSync } from "node:child_process";
 import {
   cpSync,

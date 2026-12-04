@@ -1,6 +1,6 @@
 // TOTP autofill: the Fill chunk (src/popup/main/Fill.tsx) with a page's fill request (R v2, the in-page suggestion's
 // click) for here, drawn into a minimal document over a stand-in chrome.*, as in
-// autofill2-popup-front.test.ts, on a fake clock:
+// fill-front-by-surface.test.ts, on a fake clock:
 //   - offered (Sixkey already unlocked): "Press Enter to fill the code on <host>"; a press during the surface's input delay
 //     does nothing; after it, the press takes R and fills the document the user clicked, its top frame, or nothing; the
 //     popup then closes;

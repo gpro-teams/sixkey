@@ -1,5 +1,5 @@
 // Types for rules-package.mjs, for the tests that hold the build's rules files and the store package's source gate to it
-// (test/unit/rules-package.test.ts, m5-build-guard.test.ts).
+// (test/unit/rules-package.test.ts, build-guard.test.ts).
 export const RULES_DIR: string;
 export const BASELINE_SOURCE: string;
 export const PACKAGED_BASELINE: string;

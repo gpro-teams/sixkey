@@ -543,7 +543,7 @@ describe("check-dist: the network in shipped scripts", () => {
   }
 });
 
-describe("check-dist: nothing in a prod build turns sync on (SYNC-DESIGN §9 M5/M6)", () => {
+describe("check-dist: nothing in a prod build turns sync on (SYNC-DESIGN §9)", () => {
   const cases: [string, (d: string) => void, RegExp][] = [
     [
       "the developer sync page",

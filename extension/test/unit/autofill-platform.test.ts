@@ -24,7 +24,7 @@ import { TEST_CODE } from "../helpers/gate";
 const frontTab = async (id: number) => ({ id, active: true, windowId: 1 });
 const frontWindows = { get: async () => ({ focused: true }) };
 
-/** Both storage areas close when asked: the gate before every injection passes (STORAGEGATE; its own tests are in autofill1-gate). */
+/** Both storage areas close when asked: the gate before every injection passes (STORAGEGATE: storage-gate.test.ts). */
 const openStorage = () => ({
   local: { setAccessLevel: async () => undefined },
   session: { setAccessLevel: async () => undefined },

@@ -4,7 +4,7 @@
 // says it now (On, or Turned off in Chrome with "Turn on again", whose request is made in the click itself), Remove
 // (off the list; Chrome's grant given back only when listed exactly), the line about Chrome's list, and the Chrome 140
 // line where storage cannot be closed to pages (then nothing is asked of Chrome; Remove still works). The real
-// page is autofill2-sites.spec.ts's.
+// page is autofill-sites.spec.ts's.
 import { h, render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";

@@ -1,6 +1,7 @@
-// Helpers for the TOTP autofill end-to-end tests (autofill1.spec.ts, visual-guard.spec.ts): a profile with accounts registered for
-// the fixture sites, the browser's own click on the toolbar icon (which grants activeTab for the clicked tab, as a person's click
-// does: panel-helpers.ts), and the popup or the side panel read and driven through the DevTools protocol.
+// Helpers for the TOTP autofill end-to-end tests (fill-click.spec.ts, visual-guard.spec.ts): a profile with accounts
+// registered for the fixture sites, the browser's own click on the toolbar icon (which grants activeTab for the clicked
+// tab, as a person's click does: panel-helpers.ts), and the popup or the side panel read and driven through the
+// DevTools protocol.
 import { expect, type Page } from "@playwright/test";
 import { servePages } from "../helpers/autofill-pages";
 import { acceptable, addByPaste, openOptions, openPopup, SECRET, startFresh, type Profile } from "./harness";
@@ -211,8 +212,8 @@ export async function popupPage(d: Driver, p: Profile): Promise<PanelPage> {
       )
       .not.toBe("");
   } catch (e) {
-    // what the browser had instead (a rare flake of autofill2.spec.ts whose cause a run must show): every target at the
-    // last look, so a failure says whether the popup came at another address, as a tab, or not at all
+    // what the browser had instead (a rare flake of fill-request.spec.ts whose cause a run must show): every target at
+    // the last look, so a failure says whether the popup came at another address, as a tab, or not at all
     throw new Error(`${(e as Error).message}\ntargets at the last look: ${JSON.stringify(seen)}`);
   }
   const { sessionId } = (await d.bs.send("Target.attachToTarget", { targetId: id, flatten: false } as never)) as {

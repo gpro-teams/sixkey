@@ -5,8 +5,8 @@
 //     too), null on anything wrong, nothing written anywhere;
 //   - what a build carries and how (scripts/rules-package.mjs): the bundle in bundle.mjs's form, its licence file, the
 //     build's LICENSE.txt line, the data probes check-dist uses, and the store package's source gate.
-// The builds themselves, and check-dist on them: autofill1-check-dist.test.ts and m5-check-dist-tamper.test.ts; the store
-// package's gates on real runs: m5-build-guard.test.ts; Chrome's own read: test/e2e/rules-package.spec.ts.
+// The builds themselves, and check-dist on them: autofill-check-dist.test.ts and check-dist-tamper.test.ts; the store
+// package's gates on real runs: build-guard.test.ts; Chrome's own read: test/e2e/rules-package.spec.ts.
 import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -542,7 +542,7 @@ describe("what a build carries (scripts/rules-package.mjs)", () => {
     // an address the source cannot be made of is a reason too, not an exception
     for (const bad of ["git@example.org:o/sixkey.git/tree/rules-v{version}/rules", "https://example.org/o/sixkey"])
       expect(sourceGate(COMMITTED, bad), bad).toMatch(/RULES_SOURCE must be an https address with \{version\} in it/);
-    // the package script asks it with the other gates, before it builds anything (its runs: m5-build-guard.test.ts)
+    // the package script asks it with the other gates, before it builds anything (its runs: build-guard.test.ts)
     const pack = read(resolve(EXT, "scripts/package.mjs"));
     expect(pack).toMatch(/\[storeIdGate\(STORE_ID\), sourceGate\(\)\]/);
     expect(pack.indexOf("sourceGate()")).toBeLessThan(pack.indexOf("step(`the ${idDraft"));

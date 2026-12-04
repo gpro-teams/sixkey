@@ -346,7 +346,7 @@ describe("source rules for the access level", () => {
     const m = JSON.parse(readFileSync(join(EXT, "manifest.base.json"), "utf8"));
     expect(m.content_scripts).toBeUndefined();
     // `scripting` is optional: the Fill button and shortcut inject src/inject/otp.js on the user's action, from
-    // platform/autofill.ts alone (test/unit/autofill1-source-rules.test.ts holds that module to its three calls). The
+    // platform/autofill.ts alone (test/unit/autofill-source-rules.test.ts holds that module to its three calls). The
     // per-site autofill registers one script for the sites the user turned on, from platform/autofill-register.ts
     // alone, which asks the storage gate before it registers anything.
     expect(m.permissions).not.toContain("scripting");

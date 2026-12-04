@@ -6,7 +6,7 @@
 //     error and leaves a rejection unhandled at its start, both of which the same look finds;
 //   - the pages' messages still reach its listeners: the popup's clipboard clean-up is answered, the settings page's
 //     backup in Chrome sync is answered, and neither page's message to the worker finds no receiver;
-//   - autofill: the popup's Fill types the code into a page's code box, as in the e2e build (autofill1.spec.ts), the
+//   - autofill: the popup's Fill types the code into a page's code box, as in the e2e build (fill-click.spec.ts), the
 //     store build's worker and content script included.
 // The backup in Chrome sync's card turning it on in this build is store-rail.spec.ts's; the popup's and the settings
 // page's first run and backup are store-backup.spec.ts's.

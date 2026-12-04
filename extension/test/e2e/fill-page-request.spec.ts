@@ -1,6 +1,6 @@
 // TOTP autofill, in a real popup of the e2e build (the in-page suggestion's release gate open): a page's fill request R
 // v2, written as the worker's `open` writes it, with the real top-frame documentId, then the popup opened in that
-// window. No page UI is needed (autofill4b-suggest.spec.ts has it): what is checked is the surface's side, which the
+// window. No page UI is needed (suggest.spec.ts has it): what is checked is the surface's side, which the
 // unit tests hold only in a minimal document.
 //   - locked with the PIN: the line names the page; the PIN typed at a normal pace sends itself, and the code goes into
 //     that document; R is used up;

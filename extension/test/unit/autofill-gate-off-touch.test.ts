@@ -1,7 +1,7 @@
 // When the platform's gate answers "off", the popup's Fill always writes the record again, unchanged (touchSwitch), so
 // the worker follows the switch and gives back whatever `scripting` this surface holds while Off, whether or not this
 // very click got it from Chrome; a fill the gate allows writes nothing. The Fill chunk is drawn into a minimal document
-// (test/helpers/mini-dom.ts) over a stand-in chrome.*, as in autofill2-popup-front.test.ts; the gate is mocked,
+// (test/helpers/mini-dom.ts) over a stand-in chrome.*, as in fill-front-by-surface.test.ts; the gate is mocked,
 // `scripting` is held (the page was looked at before the click).
 import { h, render } from "preact";
 import { act } from "preact/test-utils";

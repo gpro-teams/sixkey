@@ -1,7 +1,7 @@
 // TOTP autofill: the finder (src/inject/otp.ts, built as dist-e2e/inject/otp.js) in real Chromium, on synthetic pages
 // (test/helpers/autofill-pages.ts), without the extension around it: what it finds, where it types, and what it
 // refuses. The built file is loaded into the page's own world here, which is the harder case for a framework wrapper
-// (React's value tracker is on the element in this world); test/e2e/autofill1.spec.ts runs the same file through the
+// (React's value tracker is on the element in this world); test/e2e/fill-click.spec.ts runs the same file through the
 // extension, in the isolated world, with the popup, the side panel and the shortcut.
 import { chromium, expect, test, type Browser, type Frame, type Page } from "@playwright/test";
 import { createHash } from "node:crypto";

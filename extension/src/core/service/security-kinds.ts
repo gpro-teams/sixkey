@@ -3,9 +3,9 @@
 // names: the record itself (the class every page and the worker build, the popup's and the side panel's included)
 // checks a kind's form only (security-log.ts isKind), so that no page has to carry this list (about 165 B of the
 // popup's counted bundle). No module imports it but for its types, so the popup and the side panel never load it
-// (test/unit/budget3-rules.test.ts, its first group); and every kind a caller passes is one of these: `SecurityKind`
-// types it, and a source rule holds the first argument of every record(…) and recordAction(…) to a quoted name of this
-// list, or to one of a few typed parameters it lists.
+// (test/unit/bundle-budget-rules.test.ts, its first group); and every kind a caller passes is one of these:
+// `SecurityKind` types it, and a source rule holds the first argument of every record(…) and recordAction(…) to a
+// quoted name of this list, or to one of a few typed parameters it lists.
 
 /**
  * Version 1:
@@ -22,8 +22,8 @@
  * Added by version 2:
  * - sync_on, sync_off, identity_restored, keys_adopted, device_approved, device_revoked, history_cleared: the server
  *   sync's (SYNC-DESIGN), whose client is not in the extension. Nothing records them, so they are not kinds
- *   (budget3-rules: no kind nobody records); entries of theirs already in a record (a developer profile's) are kept
- *   there as a newer version's are, not listed.
+ *   (bundle-budget-rules: no kind nobody records); entries of theirs already in a record (a developer profile's) are
+ *   kept there as a newer version's are, not listed.
  * - prf_enrolled / prf_removed / prf_failed: the device unlock (Touch ID / Windows Hello) added, removed, or an answer
  *   that did not open its wrap. prf_failed is not a wrong-password guess and is not counted with them. (A version keeps
  *   the entries of kinds it does not know, so a kind needs no reservation: the YubiKey kinds come with that feature.)
@@ -40,10 +40,10 @@
  * - quick_ended: quick unlock was ended: the 5th wrong PIN, or "End quick unlock now". The Touch ID / Windows Hello
  *   gate's 12-hour end, a browser restart and the hard locks that follow a key change are not recorded.
  * pin_restart_on / pin_restart_off (the PIN's "Also after a restart" switch turned on / off) are not kinds: the PIN
- * always works after a restart, so there is no such switch and nothing records them (budget3-rules: no kind nobody
- * records); entries of theirs already in a record are kept there as a newer version's are, not listed. shares_made
- * (recovery code shares of the current code) is not a kind either: there are no recovery code shares, and its
- * entries are kept in the same way.
+ * always works after a restart, so there is no such switch and nothing records them (bundle-budget-rules: no kind
+ * nobody records); entries of theirs already in a record are kept there as a newer version's are, not listed.
+ * shares_made (recovery code shares of the current code) is not a kind either: there are no recovery code shares, and
+ * its entries are kept in the same way.
  */
 export const SECURITY_KINDS = [
   "unlock_failed",

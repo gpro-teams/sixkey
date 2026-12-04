@@ -4,7 +4,7 @@
 // real browser restart keeping the PIN; the shared preset taking it away; lock every time the popup closes reopening
 // with the PIN; the `lock` shortcut declared and shown.
 // Real keyboard shortcuts cannot be pressed from Playwright (they are browser accelerators): the command's handler is
-// covered by test/unit/m5-sw-wiring.test.ts, and here its binding is read back as site.spec.ts reads Alt+Shift+K.
+// covered by test/unit/sw-wiring.test.ts, and here its binding is read back as site.spec.ts reads Alt+Shift+K.
 import { expect, test, type Page } from "@playwright/test";
 import {
   addByPaste,

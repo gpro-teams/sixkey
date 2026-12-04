@@ -1,5 +1,5 @@
 // The in-page suggestion's decisions (src/inject/suggest-arm.ts), each rule with its edges. The e2e set
-// (test/e2e/autofill4b-suggest.spec.ts) drives the same rules in real pages; these hold them exactly.
+// (test/e2e/suggest.spec.ts) drives the same rules in real pages; these hold them exactly.
 import { describe, expect, it } from "vitest";
 import {
   ARM_MS,

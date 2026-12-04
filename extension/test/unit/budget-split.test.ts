@@ -225,7 +225,7 @@ describe("the service in two classes", () => {
 
   it("ServiceCore is extended by VaultService only, and VaultService by nothing: no other class reaches the protected members", () => {
     // (the members made protected for VaultService include the session cache, which hands out the raw vault key; element
-    // access to the service's steps is allowed in the service's admins only, m2-source-rules.test.ts)
+    // access to the service's steps is allowed in the service's admins only, service-source-rules.test.ts)
     const at = (re: RegExp) => files.filter((f) => re.test(code(f.text))).map((f) => f.path);
     expect(at(/\bextends\s+ServiceCore\b/)).toEqual(["core/service/service.ts"]);
     expect(at(/\bextends\s+VaultService\b/)).toEqual([]);

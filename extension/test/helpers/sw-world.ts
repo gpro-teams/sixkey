@@ -95,7 +95,7 @@ export async function loadWorker(o: WorldOptions = {}) {
   const levels = { local: [] as unknown[], session: [] as unknown[], sync: [] as unknown[] };
   const listeners: Record<string, Listener[]> = {
     message: [],
-    // other extensions' messages and ports: the worker listens to neither (m5-sw-wiring.test.ts)
+    // other extensions' messages and ports: the worker listens to neither (sw-wiring.test.ts)
     messageExternal: [],
     connectExternal: [],
     alarm: [],

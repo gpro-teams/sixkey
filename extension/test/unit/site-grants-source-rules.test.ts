@@ -1,5 +1,5 @@
-// TOTP autofill: the per-site grants' properties pinned in the source. Behaviour is tested in autofill2-sites.test.ts,
-// autofill2-sync.test.ts and autofill2-sw.test.ts; these fail when the shape that keeps a promise changes:
+// TOTP autofill: the per-site grants' properties pinned in the source. Behaviour is tested in autofill-sites.test.ts
+// and autofill-sites-sw.test.ts; these fail when the shape that keeps a promise changes:
 //   - Chrome's prompt is the first statement of both clicks that ask (the Fill card's "Turn on", Settings' "Turn on
 //     again"), and requestSite makes the request before anything else, with no await in it;
 //   - the keys are spelled in one module, so the state is device-local by construction: no sync, backup or export code

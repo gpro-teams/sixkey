@@ -1,4 +1,4 @@
-// Budget work 3's screen, rendered by Preact into a minimal document (test/helpers/mini-dom.ts; budget work 3's notes):
+// The security record's screen, rendered by Preact into a minimal document (test/helpers/mini-dom.ts):
 //   - Settings › Security › Record (src/options/SecurityCard.tsx): the record reads back every entry of a kind's form, a
 //     newer version's too, and the card lists those it has a label for, only those (an own property of its table: never
 //     one of Object's), counting "older" among them; the PIN after a restart's two lines.

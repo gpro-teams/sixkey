@@ -15,7 +15,7 @@ import { NOT_OFF, TEST_CODE } from "../helpers/gate";
 const frontTab = async (id: number) => ({ id, active: true, windowId: 1 });
 const frontWindows = { get: async () => ({ focused: true }) };
 
-/** Both storage areas close when asked: the gate before every injection passes (STORAGEGATE; its own tests are in autofill1-gate). */
+/** Both storage areas close when asked: the gate before every injection passes (STORAGEGATE: storage-gate.test.ts). */
 const openStorage = () => ({
   local: { setAccessLevel: async () => undefined },
   session: { setAccessLevel: async () => undefined },
@@ -431,8 +431,8 @@ describe("reportFill: the toolbar icon says what happened, then goes back", () =
       action: {
         setBadgeText: async (o) => void log.push(`text:${o.tabId}:${o.text}`),
         setBadgeBackgroundColor: async (o) => void log.push(`color:${o.tabId}`),
-        // Chrome's own check (probe in test/e2e/autofill1.spec.ts): a title is a string; null and nothing are refused, and ""
-        // is accepted as this tab's own empty title (it does not reset it)
+        // Chrome's own check (probe in test/e2e/fill-click.spec.ts): a title is a string; null and nothing are refused,
+        // and "" is accepted as this tab's own empty title (it does not reset it)
         setTitle: async (o) => {
           if (typeof (o as { title?: unknown }).title !== "string")
             throw new TypeError("Error in invocation of action.setTitle: Missing required property 'title'.");

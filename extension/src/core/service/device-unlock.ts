@@ -7,8 +7,9 @@
 // settings, the clock and random source, the security record, the quick lock, the rules of the record (devicePlan), of the
 // session quick unlock (quickUsable, dropIfSame) and finishUnlock, the very end of every unlock. So the session a device
 // unlock starts is the password unlock's, with the lock epoch read before the ceremony: a lock during the OS dialog voids
-// it. test/unit/m2-source-rules.test.ts allows this access in these files only. It imports no module of the popup's main
-// chunk, only lazy ones and the leaf crypto-error.ts (a lazy chunk that does costs the popup's counted bundle).
+// it. test/unit/service-source-rules.test.ts allows this access in these files only. It imports no module of the
+// popup's main chunk, only lazy ones and the leaf crypto-error.ts (a lazy chunk that does costs the popup's counted
+// bundle).
 //
 // Every rule is enforced here, in the service, not by which button a page shows: the vault and the key, the 14 days,
 // the profile (the gate never in a shared one), the assertion's every clause (assertion.ts). A cancel records nothing;

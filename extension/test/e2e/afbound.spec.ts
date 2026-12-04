@@ -1,7 +1,7 @@
 // AF-BOUND, in a real browser: a storage answer lost on the shortcut's path. The test makes the worker's next
 // storage.session call of one kind never answer, in the same evaluate that presses the shortcut (a wrapper of the
 // test's own on the worker's chrome API, then the e2e build's `__skFill`; no product code), so the call lost is the
-// press's own. What must hold (the `autofill2.spec.ts:77` family's stall, turned into the fallback a press
+// press's own. What must hold (the `fill-request.spec.ts:77` family's stall, turned into the fallback a press
 // without a request R always had):
 //   - the press ends within STORE_MS and a little: the popup opens on the lock screen, with no line for the page, and no R;
 //   - no lock is held: the next press, with storage answering, writes R, and the open popup shows its line.

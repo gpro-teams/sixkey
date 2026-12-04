@@ -15,6 +15,6 @@
 //   The test build (--test, loaded unpacked by hand) gets the ID with the check off, so it never shows the banner either.
 // - scripts/check-dist.mjs fails a prod build that does not contain it.
 // - scripts/package.mjs refuses the store package while it is empty or the developer build's ID
-//   (scripts/store-gates.mjs storeIdGate); test/unit/m5-build-guard.test.ts proves both refusals in copies of the tree.
+//   (scripts/store-gates.mjs storeIdGate); test/unit/build-guard.test.ts proves both refusals in copies of the tree.
 // The format is the one Chrome uses for every extension ID: 32 letters from a to p.
 export const STORE_ID = "bbfpkjnpfcddoagjiadebfafdfbckpho";

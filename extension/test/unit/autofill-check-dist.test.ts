@@ -502,7 +502,7 @@ describe("check-dist: no rule data in any script, and the Fill chunk and its tex
   }, 120_000);
   it("the bundle's data in any other shipped file fails too: a copy as a page's asset, a page, a style, a source map, a JSON data: URL", () => {
     // what `new URL("../rules/…", import.meta.url)` leaves: a page build copies the file into assets/ (the build's
-    // guard refuses that too, m5-build-guard.test.ts), a library build writes it into the script
+    // guard refuses that too, build-guard.test.ts), a library build writes it into the script
     const bundle = readFileSync(resolve(EXT, "../rules/build/baseline.json"));
     const list = `[${["chat.com", "chatgpt.com", "openai.com"].map((h) => `\`${h}\``).join(", ")}]`;
     const style = asset(built.prod, /\.css$/);

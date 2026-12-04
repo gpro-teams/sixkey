@@ -1,4 +1,4 @@
-// scripts/check-dist.mjs against tampered copies of a real prod build, for alterations test/unit/m5-check-dist.test.ts
+// scripts/check-dist.mjs against tampered copies of a real prod build, for alterations test/unit/check-dist.test.ts
 // does not try: modules under another extension, remote resources however they are written, a page that navigates
 // itself, the page-level policy hidden or misplaced, a list of manifest and script alterations the check must fail, and
 // the licence and third-party notices every build must carry (LICENSE.md, scripts/notices.mjs).

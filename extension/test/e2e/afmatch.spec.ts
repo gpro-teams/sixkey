@@ -2,7 +2,8 @@
 // issuer of 2 letters is still guessed for its page ("Possibly related"), so its Remember registers the site, and the
 // account then has "This site" and a Fill button. Here the page is tv.example.test (a label of 2, no account registered for
 // it), and "tv" comes in as a Google Authenticator export pasted on the settings page. The browser's own click on the
-// toolbar icon grants activeTab (autofill-helpers.ts world, as autofill1.spec.ts); Example (registered for fix.test and
+// toolbar icon grants activeTab (autofill-helpers.ts world, as fill-click.spec.ts); Example (registered for fix.test
+// and
 // 127.0.0.1) and Related (no sites) are the world's other accounts.
 import { expect, test } from "@playwright/test";
 import { encodeBase32 } from "../../src/core/totp/base32";
