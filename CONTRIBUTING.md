@@ -81,6 +81,7 @@ rules (`BUNDLED_DATA`).
 ## Pull requests
 
 - Keep each pull request to one purpose, and explain what changed and why.
+- A change that users notice gets a line in [CHANGELOG.md](CHANGELOG.md), under the version it will ship in.
 - List the commands you ran and their results (test counts, `check-dist` output, the popup size it reports).
 - Changes to `src/core/crypto`, `src/core/storage`, the manifests, `scripts/check-dist.mjs`,
   `scripts/build.mjs`, the server's request pipeline and signatures, `migrations/` and `contract/` need the maintainer's

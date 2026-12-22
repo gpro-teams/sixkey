@@ -1,0 +1,39 @@
+name: Bug
+description: Something in Sixkey does not work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        Issues are public. Please leave out secret keys, setup QR codes, recovery keys, backup files and real account
+        names, and check screenshots for them.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open …
+        2. Click …
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Sixkey version
+      description: Shown on Sixkey's card in chrome://extensions
+      placeholder: 0.1.7
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and system
+      placeholder: Chrome 150, macOS 27
+    validations:
+      required: true

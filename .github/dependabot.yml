@@ -1,0 +1,13 @@
+# One pull request a month for the pinned GitHub Actions.
+#
+# npm and Python packages are updated by hand: THIRD-PARTY-NOTICES.md lists every version, development tools included, and
+# has to be regenerated in the same change (`npm run notices` in extension/).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]

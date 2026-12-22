@@ -1,0 +1,15 @@
+name: Feature request
+description: Something you would like Sixkey to do
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: Issues are public, so please use invented account names in examples.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help?
