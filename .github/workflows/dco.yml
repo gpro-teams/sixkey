@@ -13,6 +13,8 @@ permissions: {}
 jobs:
   sign-off:
     name: every commit is signed off by its author
+    # Dependabot signs off with another address than its commits' author, so its own pull requests are left out.
+    if: github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
