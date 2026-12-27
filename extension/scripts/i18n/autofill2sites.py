@@ -32,7 +32,7 @@ PARTS = {
 }
 AUTOFILL_EN = {
     "afSiteAsk": "Fill codes automatically on $1?",
-    "afSiteBody": "Next time, click the code box and Sixkey fills it. The first time, Chrome asks whether Sixkey may \"read and change your data on $1\".",
+    "afSiteBody": 'Next time, click the code box and Sixkey fills it. The first time, Chrome asks whether Sixkey may "read and change your data on $1".',
     "afSiteYes": "Turn on for $1",
     "afSiteNo": "Not now",
     "afSiteOn": "Codes now fill automatically on $1.",

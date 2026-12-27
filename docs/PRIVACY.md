@@ -210,8 +210,8 @@ Chrome, on this computer only, and nothing goes over the network.
   one tab you are on, and only if that page's address matches a site you registered for an account. The permission for
   this (`scripting`, which Chrome shows no warning for) is asked for by your first click on **Fill code**, not at
   install: until then, opening Sixkey does not look at any page. After it, opening Sixkey on such a page lets it look for
-  the box that asks for a verification code: the script reads the type, size, label and name of the page's input boxes (never what is
-  typed in them) and changes nothing. Clicking **Fill**, pressing the Fill shortcut, or entering the box on a site you
+  the box that asks for a verification code: the script reads the type, size, label and name of the page's input boxes
+  (never what is typed in them), the page's headings and the words around the box, and changes nothing. Clicking **Fill**, pressing the Fill shortcut, or entering the box on a site you
   turned on (below) types that account's current code into that box, once. It never presses a button or submits a form, and never writes anywhere else. The page you fill sees
   the code, as it would if you typed it. A page that matches none of your accounts' sites gets no script. The browser
   allows this through `activeTab`, which it grants for that tab when you click Sixkey's icon or press its shortcut; Sixkey

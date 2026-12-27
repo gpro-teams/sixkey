@@ -134,7 +134,7 @@ describe("boxes that take an authenticator code (offered at THRESHOLD)", () => {
         ["a PIN of the user's own", { ids: "pin-input", label: "Enter your PIN", segments: 6, inputmode: "numeric" }],
         ["a password box", { type: "password", ids: "pin", label: "Security code", max: 6 }],
         ["a new password", { type: "password", autocomplete: "new-password", label: "One-time password" }],
-        ["a lone code sent by SMS", { label: "短信验证码", alone: true }],
+        ["a lone code sent by SMS", { label: "短信验证码", alone: true, context: -1 }],
         ["a code beside a password", { label: "请输入验证码" }],
         [
           "an invite code under a two-factor heading",

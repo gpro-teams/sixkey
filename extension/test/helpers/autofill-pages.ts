@@ -121,6 +121,7 @@ export const CODE_SHAPES: Record<string, string> = {
   "a code named a PIN": `<h1>2-Step Verification</h1><input type="tel" name="totpPin" aria-label="Enter code">`,
   "new-password on a text box": `<h2>安全验证</h2><label>MFA码<input name="code" autocomplete="new-password"></label>`,
   "a box that says nothing, on an authenticator page": `<div><div><h2>Sign in</h2><p>Two-factor code</p></div><div><input name="answer"></div></div>`,
+  "a two-factor page that offers an SMS as another way": `<h1>Two-factor authentication</h1><label>Code<input name="code" maxlength="6" inputmode="numeric"></label><a href="#">Use a text message instead</a>`,
   "a lone 验证码": `<h2>登录验证</h2><input placeholder="请输入验证码"><button>确定</button>`,
 };
 /** Boxes near the same words that take something else (`/shape?n=`). */
