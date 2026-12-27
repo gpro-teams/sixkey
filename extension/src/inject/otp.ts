@@ -25,49 +25,73 @@
 import type { Hint } from "../core/rules/lookup";
 
 // ---- data: words ------------------------------------------------------------------------------------------------
-// Text is compared folded (NFKD, accents and marks removed, lower case). Latin words match on word boundaries, CJK as
-// substrings. A word list is data for the scoring below, not UI text; native speakers review it.
+// Text is compared folded (NFKD, accents and marks removed, lower case). Latin and Cyrillic words match on word
+// boundaries, CJK as substrings; a CJK character is a boundary too ("2FA验证码", "OTP번호"). A word list is data for the
+// scoring below, not UI text; native speakers review it.
 const fold = (s: string) => s.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
+const WORD = "[\\p{Script=Latin}\\p{Script=Cyrillic}\\p{N}]";
 const re = (latin: string, cjk: string) =>
-  new RegExp(`(?<![\\p{L}\\p{N}])(?:${fold(latin)})(?![\\p{L}\\p{N}])${cjk ? `|(?:${fold(cjk)})` : ""}`, "u");
+  new RegExp(`(?<!${WORD})(?:${fold(latin)})(?!${WORD})${cjk ? `|(?:${fold(cjk)})` : ""}`, "u");
 
+const APP_LATIN = "authenticator|authentication app|code generator|authentificateur|autenticador|аутентификатор[а-я]*";
+const APP_CJK = "验证器|驗證器|認証アプリ|인증 ?앱";
+/** An authenticator app by name: a page that says this takes an app's code, though it may offer an SMS as well. */
+const APP = re(APP_LATIN, APP_CJK);
 /** A code from an authenticator app: the words that say so (worth the most). */
 const STRONG = re(
-  "totp|otp|2fa|mfa|tfa|2-?step|two.?step|two.?factor|multi.?factor|authenticator|authentication app|one.?time|" +
-    "zwei.?faktor|authentificateur|double authentification|autenticador|dos pasos|duas etapas|dois fatores|due fattori|" +
-    "двухфакторн[а-я]*|аутентификатор[а-я]*|одноразов[а-я]*",
-  "动态口令|动态码|动态验证码|两步验证|二次验证|双重验证|身份验证器|验证器|令牌|谷歌验证|動態密碼|動態碼|兩步驟|驗證器|雙重驗證|" +
-    "ワンタイム|二段階認証|2段階認証|認証アプリ|일회용|2단계|인증 ?앱",
+  `${APP_LATIN}|t?otp|[2mt]fa|2-?step|two.?step|(?:two|multi).?factor|one.?time|` +
+    "zwei.?faktor|double authentification|dos pasos|duas etapas|dois fatores|due fattori|" +
+    "двухфакторн[а-я]*|одноразов[а-я]*",
+  `${APP_CJK}|动态口令|动态码|动态密码|动态验证码|一次性密码|一次性验证码|两步验证|二步验证|二次验证|双重验证|` +
+    "双因素|双因子|多因素|令牌|谷歌验证|google ?验证|動態口令|動態密碼|動態碼|一次性密碼|兩步驟|兩步驗證|雙因素|雙重驗證|" +
+    "ワンタイム|[二2]段階認証|[二2]要素|일회용|2단계|2차 ?인증|이중 ?인증",
 );
 /** A verification code in general: the words that say a code is wanted (worth less: SMS and e-mail codes use them too). */
 const CODE = re(
-  "verification code|security code|authentication code|auth(?:orization)? code|passcode|6.?digit|code de verification|" +
-    "code de securite|code d'authentification|code a usage unique|codigo de verificacion|codigo de seguridad|" +
-    "codigo de autenticacion|codigo de verificacao|codigo de seguranca|codigo de autenticacao|" +
-    "bestatigungscode|sicherheitscode|authentifizierungscode|einmalcode|prufcode|verifizierungscode|" +
-    "codice di verifica|codice di sicurezza|код подтверждения|код проверки|код безопасности",
-  "验证码|校验码|安全码|认证码|驗證碼|安全碼|確認コード|認証コード|セキュリティコード|인증 ?코드|인증번호|보안 ?코드|인증 ?번호",
+  "verification code|security code|authentication code|auth(?:orization)? code|passcode|6.?digit|" +
+    "code (?:de verification|de securite|d'authentification|a usage unique)|" +
+    "codigo de (?:verificac(?:ion|ao)|autenticac(?:ion|ao)|seguridad|seguranca)|" +
+    "(?:bestatigungs|sicherheits|authentifizierungs|einmal|pruf|verifizierungs)code|" +
+    "codice di (?:verifica|sicurezza)|код (?:подтверждения|проверки|безопасности)",
+  "验证码|验证代码|校验码|安全码|认证码|驗證碼|驗證代碼|安全碼|確認コード|認証コード|セキュリティコード|(?:인증|보안) ?코드|인증 ?번호",
 );
+const CODE_WORD = re("code", "");
 /** The code was sent to the person (SMS, e-mail, a call): the page may not want an authenticator code (a soft negative). */
 const SENT = re(
-  "text message|sms|sent to your (?:phone|mobile|email|e-?mail)|e-?mail(?:ed)?|phone call|mensaje de texto|correo|" +
-    "per e-?mail|par e-?mail|mensagem de texto|смс|по почте|sms|codice inviato",
+  "text message|sms|sent to your (?:phone|mobile)|e-?mail(?:ed)?|phone call|mensaje de texto|correo|" +
+    "mensagem de texto|смс|по почте|codice inviato",
   "短信|手机验证码|邮箱|邮件|发送至|已发送|簡訊|手機驗證碼|ショートメッセージ|メール|문자|이메일",
 );
-/** Not a code box at all, said in words (a hard negative: captcha, search, phone and card numbers). */
+/** A recovery or backup code: asked for in place of the app's code. */
+const RECOVERY = re(
+  "(?:recovery|backup|back-up|rescue) (?:code|key)s?|code de secours|codigo de recuperacion|wiederherstellungscode",
+  "(?:恢复|备用|备份)代?码|復原碼|備用碼|(?:リカバリー|バックアップ)コード|(?:복구|백업) ?코드",
+);
+/** A password by its words. A one-time password is not one: STRONG is asked first. */
+const PASSWORD = re(
+  "password|passphrase|passwort|kennwort|mot de passe|contrasena|senha|парол[а-я]*",
+  "密码|密碼|パスワード|비밀번호",
+);
+/** The user's own PIN, not a code that an app shows. */
+const OWN_PIN = re("(?:your|account|card) pin", "pin ?码|pin ?碼|暗証番号");
+/** What is left of a box's own words when they only ask for input ("请输入", "Enter 6 digits"): they name nothing. */
+const FILLER =
+  /please|enter|type|input|your|the|here|digits?|characters?|请|請|输入|輸入|入力|입력|位|数字|數字|[^\p{L}]/gu;
+/** Not a code box at all, said in words (a hard negative: search, phone and card numbers; `score` vetoes captcha words). */
 const NOT_CODE = re(
-  "captcha|recaptcha|hcaptcha|not a robot|search|query|phone number|mobile number|telephone|card number|credit card|" +
+  "not a robot|search|query|phone number|mobile number|telephone|card number|credit card|" +
     "cvv|cvc|postal|zip code|coupon|promo|voucher|buscar|suche|rechercher|телефон|поиск|numero de telefono|" +
     "telefonnummer|numero de telephone",
-  "图形验证码|图片验证码|看不清|换一张|滑块|人机验证|搜索|搜尋|搜寻|手机号|电话号码|電話番号|電話號碼|银行卡|卡号|信用卡|検索|" +
-    "圖形驗證碼|휴대폰 ?번호",
+  "人机验证|搜索|搜尋|搜寻|手机号|电话号码|電話番号|電話號碼|银行卡|卡号|信用卡|検索|圖形驗證碼|휴대폰 ?번호",
 );
 // name, id, class and data-* tokens (split at non-letters and camel-case humps)
-const ID_STRONG = new Set(["otp", "totp", "2fa", "mfa", "tfa", "authcode", "onetimecode", "mfacode", "twofactor"]);
+// a strong word may run together with the next one ("otpcode", "tfatoken", "otp0")
+const ID_STRONG = /^(?:t?otp|[2mt]fa|otc$|authcode)/;
 const ID_CODE = new Set(["passcode", "verification", "verify", "verifycode", "securitycode", "authenticator", "token"]);
 const ID_NOT = new Set([
   "search", "query", "q", "phone", "mobile", "tel", "zip", "postal", "card", "cc", "cvv", "cvc", "csc", "amount", "price",
-  "quantity", "coupon", "promo", "captcha", "recaptcha", "email", "username",
+  "quantity", "coupon", "promo", "email", "username",
+  "recovery", "backup",
 ]); // prettier-ignore
 const ID_PASSWORD = new Set(["password", "passwd", "pwd", "pass", "pin"]);
 const AC_NOT =
@@ -84,15 +108,21 @@ export type Feat = {
   pattern: string;
   /** The longest value the box takes, or 0 when it has no limit. */
   max: number;
-  /** Text from name, id, class and data-* attributes. */
+  /** Text from name, id and data-* attributes. */
   ids: string;
-  /** Text from the label, aria-label, aria-labelledby, placeholder, title and the words next to the box. */
+  /** Text from the class attribute: how the box looks more often than what it takes. */
+  cls: string;
+  /** Text that names the box itself: its label, aria-label, aria-labelledby, placeholder and title. */
+  own: string;
+  /** `own` and the words next to the box. */
   label: string;
   /** 0 for a single box; N for a group of N one-character boxes (the first box's features stand for the group). */
   segments: number;
   urlHint: boolean;
   /** The only candidate on the page, and the page has no visible password field. */
   alone: boolean;
+  /** For a box that is `alone`, what the page around it is about (contextOf): 1 an authenticator app, -1 a code that was sent. */
+  context: -1 | 0 | 1;
 };
 /** `neg`: a hard negative (search, phone, card, coupon, ... in the box's names or words): no site rule may promote it. */
 export type Scored = { score: number; sent: boolean; veto: boolean; neg: boolean };
@@ -104,34 +134,67 @@ const tokens = (s: string) =>
 
 /** The confidence that a box takes an authenticator code. `veto`: never a code box, whatever else it says. */
 export function score(f: Feat): Scored {
-  const ac = f.autocomplete.toLowerCase();
-  const idTokens = tokens(f.ids);
+  const nameTokens = tokens(f.ids);
+  const idTokens = [...nameTokens, ...tokens(f.cls)];
   const idText = idTokens.join("");
-  const label = fold(f.label);
+  const own = fold(f.own);
+  const otc = /\bone-time-code\b/i.test(f.autocomplete);
+  const strongId =
+    idTokens.some((x) => ID_STRONG.test(x)) || /one.?time|two.?(?:fa|step)/.test(`${f.ids} ${f.cls}`.toLowerCase());
+  const codeId = idTokens.some((x) => ID_CODE.has(x));
+  const sized = f.segments >= 4 || (f.max >= 6 && f.max <= 8);
+  const digits =
+    /\bnumeric\b/.test(f.inputmode) || /^\[?0-9\]|\\d/.test(f.pattern) || f.type === "tel" || f.type === "number";
+  const ownCode = [STRONG, CODE, CODE_WORD].some((x) => x.test(own));
+  // a box that its own words name as something else ("Device name"), and that has no other sign of a code, is not made one
+  // by a heading about two-factor sign-in
+  const other =
+    !ownCode && !otc && !strongId && !codeId && !sized && !digits && !idTokens.includes("code") &&
+    own.replace(FILLER, "") !== ""; // prettier-ignore
+  const label = other ? own : fold(f.label);
+  const context = other ? 0 : f.context;
+  const strongLabel = STRONG.test(label);
+  const codeLabel = CODE.test(label);
+  // "one-time-password" and "totpPin" are code boxes. A PIN alone is the user's own secret, unless words say it is a code
+  // (a PIN-input component).
+  const secrets = idTokens.filter((x) => ID_PASSWORD.has(x));
+  const ownPin = OWN_PIN.test(label) && !APP.test(label);
+  const pinCode = secrets.every((x) => x === "pin") && (otc || strongLabel || codeLabel || context > 0);
+  const secret =
+    (secrets.length > 0 && !strongId && (f.type === "password" || !pinCode)) ||
+    ((ownPin || PASSWORD.test(own)) && !ownCode && !strongId) ||
+    // a password-type box must say by itself that it takes a code: a heading above it is not enough
+    (f.type === "password" && !otc && !strongId && !ownCode && !sized);
+  // new-password on a text box is a way to keep browsers from filling it, common on code boxes
+  const says = f.type !== "password" && (strongId || strongLabel || codeLabel);
+  const ac = f.autocomplete.toLowerCase().replace(says ? /\bnew-password\b/g : /$^/, "");
   const veto =
     ["search", "email", "url", "hidden", "checkbox", "radio", "file", "submit", "button", "image", "reset"].includes(
       f.type,
     ) ||
     AC_NOT.test(ac) ||
-    idTokens.some((x) => ID_PASSWORD.has(x)) ||
+    secret ||
     /captcha|图形验证码|图片验证码|看不清|换一张|滑块/.test(label + idText);
+  const sent = SENT.test(label) || idTokens.some((x) => x.startsWith("sms"));
   let s = 0;
-  if (/\bone-time-code\b/.test(ac)) s += 50;
-  if (idTokens.some((x) => ID_STRONG.has(x)) || /one.?time|two.?factor/.test(f.ids.toLowerCase())) s += 25;
-  else if (idTokens.some((x) => ID_CODE.has(x))) s += 15;
+  if (otc) s += 50;
+  if (strongId) s += 25;
+  else if (codeId) s += 15;
   else if (idTokens.includes("code")) s += 10;
-  if (STRONG.test(label)) s += 45;
-  else if (CODE.test(label)) s += 25;
-  else if (/(?:^|[^\p{L}])code(?![\p{L}])/u.test(label)) s += 10;
-  if (f.segments >= 4 || (f.max >= 6 && f.max <= 8)) s += 15;
-  if (/\bnumeric\b/.test(f.inputmode) || /^\[?0-9\]|\\d/.test(f.pattern) || f.type === "tel" || f.type === "number")
-    s += 10;
+  if (strongLabel) s += 45;
+  else if (codeLabel) s += 25;
+  else if (CODE_WORD.test(label)) s += 10;
+  if (sized) s += 15;
+  if (digits) s += 10;
   if (f.urlHint) s += 10;
-  if (f.alone) s += 5;
-  const idNot = idTokens.some((x) => ID_NOT.has(x));
-  const neg = idNot || NOT_CODE.test(label);
+  if (f.alone) s += (strongId || codeLabel) && !sent && context >= 0 ? 15 : 5;
+  if (context > 0 && !sent) s += 25;
+  const neg =
+    nameTokens.some((x) => ID_NOT.has(x)) ||
+    (!(otc || strongId || strongLabel) && idTokens.some((x) => ID_NOT.has(x))) ||
+    NOT_CODE.test(label) ||
+    (RECOVERY.test(own) && !/\bor\b|或/.test(own));
   if (neg) s -= 60;
-  const sent = SENT.test(label);
   if (sent) s -= 20;
   return { score: veto ? -100 : s, sent, veto, neg };
 }
@@ -194,7 +257,9 @@ function inputsOf(
  */
 const shown = (el: Element) => {
   const r = el.getBoundingClientRect();
-  if (r.width < 8 || r.height < 8 || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true }))
+  // the box of an OTP widget may be transparent itself, over the slots that draw its digits (`look` asks for the ink)
+  const seen = overSlots(el, r) ? el.parentElement! : el;
+  if (r.width < 8 || r.height < 8 || !seen.checkVisibility({ opacityProperty: true, visibilityProperty: true }))
     return false;
   if (el.closest("[inert],[aria-hidden=true]")) return false;
   const de = document.documentElement;
@@ -202,6 +267,13 @@ const shown = (el: Element) => {
   const cs = getComputedStyle(el);
   return cs.clipPath === "none" && !/^rect\(\s*0(?:px)?[\s,]+0(?:px)?[\s,]+0(?:px)?[\s,]+0(?:px)?\s*\)$/.test(cs.clip);
 };
+/** Whether `el` is a box for a code with an opacity of 0, laid over at least four drawn slots. */
+const overSlots = (el: Element, r: DOMRect) =>
+  el instanceof HTMLInputElement &&
+  (/one-time-code/i.test(el.autocomplete) || (el.maxLength >= 6 && el.maxLength <= 8)) &&
+  getComputedStyle(el).opacity === "0" &&
+  el.checkVisibility({ visibilityProperty: true }) &&
+  slotsOf(el, r) !== null;
 const usable = (el: HTMLInputElement) => TYPES.includes(el.type) && !el.disabled && !el.readOnly && shown(el);
 
 // ---- is it really seen ------------------------------------------------------------------------------------------
@@ -285,7 +357,8 @@ function look(el: HTMLInputElement): 0 | 1 | 2 {
     }
   }
   const cs = getComputedStyle(el);
-  const ink = alphaOf(cs.color) > 0 && alphaOf(cs.webkitTextFillColor) > 0 && parseFloat(cs.fontSize) >= 1;
+  const ink =
+    cs.opacity !== "0" && alphaOf(cs.color) > 0 && alphaOf(cs.webkitTextFillColor) > 0 && parseFloat(cs.fontSize) >= 1;
   const slots = ink ? null : slotsOf(el, r);
   if (!ink && !slots) return 0;
   const x0 = Math.max(r.left, 0);
@@ -312,15 +385,16 @@ const TEXT_MAX = 4096;
 const textOf = (el: Element | null | undefined, cap = 140) => {
   const raw = (el?.textContent ?? "").trim();
   if (raw.length > TEXT_MAX) return "";
-  const t = raw.replace(/\s+/g, " ").trim();
+  // innerText puts a break between blocks, which textContent runs together ("Sign inTwo-factor code")
+  const t = ((el?.childElementCount && (el as HTMLElement).innerText) || raw).replace(/\s+/g, " ").trim();
   return t.length <= cap ? t : "";
 };
 /** The most labels and `aria-labelledby` targets read for one box, and the most of an attribute's text read (a label is short). */
 const MAX_REFS = 8;
 const ATTR_MAX = 256;
 
-/** The words that name a box: its labels, ARIA names, placeholder, title, and short text next to it (exported for its unit test). */
-export function labelOf(el: HTMLInputElement, rows: Map<Element, number>): string {
+/** The words that name a box itself: its labels, ARIA names, placeholder and title. */
+function ownOf(el: HTMLInputElement): string {
   const parts: string[] = [];
   for (const l of [...(el.labels ?? [])].slice(0, MAX_REFS)) parts.push(textOf(l));
   parts.push(...[el.getAttribute("aria-label") ?? "", el.placeholder, el.title].map((x) => x.slice(0, ATTR_MAX)));
@@ -333,7 +407,12 @@ export function labelOf(el: HTMLInputElement, rows: Map<Element, number>): strin
   );
   for (const id of [...ids].slice(0, MAX_REFS))
     parts.push(textOf((el.getRootNode() as Document | ShadowRoot).getElementById?.(id)));
-  parts.push(textOf(el.previousElementSibling, 80));
+  return parts.join(" ");
+}
+
+/** The words that name a box and the short text next to it (exported for its unit test). */
+export function labelOf(el: HTMLInputElement, rows: Map<Element, number>): string {
+  const parts = [ownOf(el), textOf(el.previousElementSibling, 80)];
   // the box's own wrapper, when it holds little besides the box (a form row), and one level above that
   for (let up: Element | null = el.parentElement, n = 0; up && n < 2; up = up.parentElement, n++)
     if ((rows.get(up) ?? 0) <= 1) parts.push(textOf(up, 120));
@@ -341,9 +420,30 @@ export function labelOf(el: HTMLInputElement, rows: Map<Element, number>): strin
 }
 
 const idsOf = (el: HTMLInputElement) =>
-  [el.name, el.id, el.className && typeof el.className === "string" ? el.className : "",
+  [el.name, el.id,
     ...[...el.attributes].filter((a) => a.name.startsWith("data-")).map((a) => `${a.name.slice(5)} ${a.value.slice(0, 40)}`),
   ].join(" "); // prettier-ignore
+
+/** The most text around a lone box that is read as being about it, and the most levels up that are looked at. */
+const CONTEXT_MAX = 600;
+const CONTEXT_UP = 6;
+/** What the page's title, headings and the text around `el` are about: 1 an authenticator app's code, -1 a code that was sent. */
+function contextOf(el: Element): Feat["context"] {
+  let near = null;
+  for (let up = parentOf(el), i = 0; up && i < CONTEXT_UP; up = parentOf(up), i++) {
+    if (up.textContent!.length > CONTEXT_MAX) break;
+    near = up;
+  }
+  const heads = [...document.querySelectorAll("h1,h2,h3,legend,[role=heading]")]
+    .slice(0, MAX_REFS)
+    .map((h) => textOf(h));
+  const text = fold([document.title.slice(0, ATTR_MAX), ...heads, textOf(near, CONTEXT_MAX)].join(" "));
+  if (OWN_PIN.test(text)) return 0;
+  if (APP.test(text)) return 1;
+  return SENT.test(text) ? -1 : STRONG.test(text) ? 1 : 0;
+}
+/** What contextOf said of the page's only candidate, for the look that is running. */
+let context: Feat["context"] = 0;
 
 const featOf = (el: HTMLInputElement, segments: number, alone: boolean, rows: Map<Element, number>): Feat => ({
   type: el.type,
@@ -352,10 +452,13 @@ const featOf = (el: HTMLInputElement, segments: number, alone: boolean, rows: Ma
   pattern: el.getAttribute("pattern") ?? "",
   max: el.maxLength > 0 ? el.maxLength : 0,
   ids: idsOf(el),
+  cls: typeof el.className === "string" ? el.className : "",
+  own: ownOf(el),
   label: labelOf(el, rows),
   segments,
   urlHint: URL_HINT.test(location.pathname),
   alone,
+  context: alone ? context : 0,
 });
 
 /** Boxes of about one width on one line: what makes separate boxes one code's group. */
@@ -375,9 +478,21 @@ const groupFeat = (els: HTMLInputElement[], alone: boolean): Feat => {
   return f;
 };
 
+/** The widest box that is taken for one character when it does not say how many it takes. */
+const ONE_CHAR_PX = 90;
+/**
+ * A box for one character: it takes one, or it is small and takes any number or a whole code (components leave the
+ * length out, or let the first box take the code, so that a paste or the browser's own fill reaches them).
+ */
+const oneChar = (b: HTMLInputElement) =>
+  b.maxLength === 1 ||
+  ((b.maxLength < 0 || (b.maxLength >= 4 && b.maxLength <= 8)) &&
+    TYPES.includes(b.type) &&
+    b.getBoundingClientRect().width <= ONE_CHAR_PX);
+
 /** Groups of 4 to 8 one-character boxes under one parent (up to three levels up), of about one size. */
 function groupsOf(boxes: HTMLInputElement[]): HTMLInputElement[][] {
-  const ones = boxes.filter((b) => b.maxLength === 1 && usable(b));
+  const ones = boxes.filter((b) => oneChar(b) && usable(b));
   const out: HTMLInputElement[][] = [];
   const taken = new Set<HTMLInputElement>();
   for (let level = 1; level <= 3; level++) {
@@ -435,7 +550,7 @@ export type Inspected = {
  * the content script's, while the popup waits for the next code) does not take the first one's tokens away, and an `h`
  * entry and an `r` entry of one box never share a token; a fill spends its token until the next look.
  */
-type Entry = { els: HTMLInputElement[]; kind: "h" | "r"; how: 0 | 1 | 2 };
+type Entry = { els: HTMLInputElement[]; kind: "h" | "r"; how: 0 | 1 | 2; alone: boolean };
 const live = new Map<string, Entry>();
 const ids = new WeakMap<Element, { h?: string; r?: string }>();
 const token = (first: Element, kind: "h" | "r") => {
@@ -587,6 +702,7 @@ function inspect(hintArg?: unknown): Inspected | null {
   const inGroup = new Set(groups.flat());
   const single = all.filter((b) => !inGroup.has(b) && usable(b) && b.type !== "search" && b.type !== "email");
   const alone = !visiblePassword && single.length + groups.length === 1;
+  context = alone ? contextOf(single[0] ?? groups[0]![0]!) : 0;
   const hint = hinted ? readHint(hintArg) : null;
   const pool: Cand[] = hint ? ruleCands(hint, all, inGroup, alone) : [];
   const taken = new Set(pool.flatMap((c) => c.els)); // the boxes a rule's entry stands for
@@ -628,7 +744,7 @@ function inspect(hintArg?: unknown): Inspected | null {
   }
   const c: Found[] = picked.map((p) => {
     const t = token(p.els[0]!, p.kind);
-    live.set(t, { els: p.els, kind: p.kind, how: p.how });
+    live.set(t, { els: p.els, kind: p.kind, how: p.how, alone });
     const ml = p.els[0]!.maxLength;
     return {
       t,
@@ -720,7 +836,8 @@ async function fill(code: string, origin: string, domain: string, top: string, t
   if (!entry || !els.length || !els.every((e) => e.isConnected && usable(e) && look(e) > 0))
     return { ok: false, r: "gone" };
   // every box, not only the first: no veto; for a rule's entry, none it may not promote either
-  const scs = els.map((e) => score(featOf(e, els.length > 1 ? els.length : 0, false, rowsOf)));
+  context = entry.alone ? contextOf(els[0]!) : 0;
+  const scs = els.map((e) => score(featOf(e, els.length > 1 ? els.length : 0, entry.alone, rowsOf)));
   if (scs.some((x, i) => x.veto || (entry.kind === "r" && !boostable(els[i]!.type, x))))
     return { ok: false, r: "gone" };
   // a rule's group as the page names it now, as the look judged it

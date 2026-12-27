@@ -134,8 +134,15 @@ const rule = (sel: string, n = 0, how: 0 | 1 | 2 = 0, at = "/", d = [HOST], sent
 });
 const ruled = (s: Inspected) => s.c.filter((c) => c.r === 1);
 
-test("hint, then a hint-less look with the focus in the first box, then the fill: the rule's group whole, with its strategy; the first box alone is refused", async () => {
+/** The page with six boxes too wide for the heuristics to take for one character each: only a rule knows they are one code. */
+async function openWide(): Promise<Page> {
   const page = await open("/2fa");
+  await page.addStyleTag({ content: "input.d { width: 100px !important }" });
+  return page;
+}
+
+test("hint, then a hint-less look with the focus in the first box, then the fill: the rule's group whole, with its strategy; the first box alone is refused", async () => {
+  const page = await openWide();
   const G = rule("input.d", 6, 2, "/2fa");
   const hinted = await look(page, G);
   expect(ruled(hinted)).toHaveLength(1);
@@ -187,7 +194,7 @@ test("a look with an argument replaces the rule's entries: after the page moves 
     ["no hint (the look of a Fill path today)", async () => undefined],
   ];
   for (const [what, change] of changes) {
-    const page = await open("/2fa");
+    const page = await openWide();
     const g = ruled(await look(page, G))[0]!;
     expect(g, what).toBeDefined();
     await change(page);

@@ -120,10 +120,11 @@ const SETTINGS_VIEWS = {
   "every part": ["core", "security", "accounts", "backup", "misc", "general", "firstrun", "unlock"],
 };
 // TOTP autofill:
-//   - the finder, inject/otp.js, gzipped (7,144 B with the token kinds, the boost conditions and the every-box checks);
+//   - the finder, inject/otp.js, gzipped: mostly its word lists, which a budget too tight would thin out. It is injected
+//     into the tab at a look, never loaded by the popup;
 //   - the Fill button's text, catalogs/autofill-<lang>.json (scripts/messages.py), gzipped, the larger language: a lazy chunk
 //     of its own (assets/autofill-locale-<lang>-*.js), never in the popup's counted bundle, never loaded by the settings page.
-const ENGINE_BUDGET_GZ = 8 * 1024;
+const ENGINE_BUDGET_GZ = 9 * 1024;
 //   - the content script, inject/suggest.js, gzipped (detection, and the in-page suggestion where its gate is open);
 const SUGGEST_BUDGET_GZ = 6 * 1024;
 const AUTOFILL_CATALOG_GZ = 4 * 1024;

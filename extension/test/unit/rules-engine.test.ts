@@ -19,10 +19,13 @@ const box = (f: Partial<Feat> = {}): Feat => ({
   pattern: "",
   max: 0,
   ids: "",
+  cls: "",
+  own: "",
   label: "",
   segments: 0,
   urlHint: false,
   alone: false,
+  context: 0,
   ...f,
 });
 const promotes = (f: Partial<Feat>) => boostable(f.type ?? "text", score(box(f)));

@@ -5,6 +5,12 @@ What changed for people who use the extension, by the version in the
 store listed the version. The source of a version is the tag `v` plus its number, starting with `v0.1.7`: the public
 history begins there.
 
+## Unreleased
+
+- Fill finds the code box on more sites: separate boxes with no length, PIN-input components, boxes drawn over their
+  slots, names such as `totpPin` or `otpcode`, and pages that name the code only in a heading.
+- A field for a recovery code, a device name or your current password is no longer taken for a code box.
+
 ## 0.1.7 (2026-11-29)
 
 - A long account name takes a second line in the list instead of being cut short. Compact rows keep one line.
