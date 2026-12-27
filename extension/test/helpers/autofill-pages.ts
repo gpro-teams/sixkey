@@ -105,6 +105,34 @@ const NEGATIVES = `${head("Account")}<h1>Account</h1><form onsubmit="return fals
 const q = (u: URL, k: string, d = "") => u.searchParams.get(k) ?? d;
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
+const six = (attrs: string, wrap = (x: string) => x) =>
+  Array.from({ length: 6 }, () => wrap(`<input ${attrs} style="width:40px;height:40px">`)).join("");
+const row = (inner: string) => `<div style="display:flex">${inner}</div>`;
+const SLOTS = row('<div style="width:40px;height:40px;border:1px solid #888"></div>'.repeat(6));
+const over = (style: string) =>
+  `<div style="position:relative;width:260px;height:42px">${SLOTS}<input autocomplete="one-time-code" inputmode="numeric" maxlength="6" style="position:absolute;inset:0;width:100%;height:100%;${style}"></div>`;
+/** The ways OTP components and login pages build a code box (`/shape?n=`): each takes an authenticator code. */
+export const CODE_SHAPES: Record<string, string> = {
+  "separate boxes with no length": `<h2>Two-factor authentication</h2>${row(six('type="text" inputmode="numeric" autocomplete="off" aria-label="Please enter OTP character"'))}`,
+  "a PIN-input component, each box in a wrapper": `<h1>Two-step verification</h1>${row(six('class="PinInput-input" type="text" inputmode="numeric" aria-label="PinInput"', (x) => `<div>${x}</div>`))}`,
+  "separate boxes, the first takes the whole code": `<p>Enter the 6-digit code</p>${row(`<input maxlength="6" autocomplete="one-time-code" style="width:40px;height:40px">${six('maxlength="1" inputmode="numeric"').replace(/<input[^>]*>/, "")}`)}`,
+  "a transparent box (opacity) over drawn slots": `<h1>Verify</h1>${over("opacity:0")}`,
+  "a code named a PIN": `<h1>2-Step Verification</h1><input type="tel" name="totpPin" aria-label="Enter code">`,
+  "new-password on a text box": `<h2>安全验证</h2><label>MFA码<input name="code" autocomplete="new-password"></label>`,
+  "a box that says nothing, on an authenticator page": `<div><div><h2>Sign in</h2><p>Two-factor code</p></div><div><input name="answer"></div></div>`,
+  "a lone 验证码": `<h2>登录验证</h2><input placeholder="请输入验证码"><button>确定</button>`,
+};
+/** Boxes near the same words that take something else (`/shape?n=`). */
+export const OTHER_SHAPES: Record<string, string> = {
+  "the user's own PIN": `<h1>Two-step verification</h1><p>Enter your PIN</p>${row(six('class="pin-input" type="text" inputmode="numeric"'))}`,
+  "a password to confirm": `<h1>Two-factor authentication</h1><label>Confirm your password<input type="password" name="confirm"></label>`,
+  "a device's name": `<h1>Set up two-factor authentication</h1><label>Device name<input name="device_name"></label>`,
+  "a recovery code": `<h1>Two-factor recovery</h1><label>Recovery code<input name="recovery_code"></label>`,
+  "a code sent by SMS, said far from the box": `<div><h2>登录</h2><p>短信已发送</p></div><div><div><div><input placeholder="请输入验证码"></div></div></div>`,
+  "a transparent box over nothing": `<h1>Two-factor authentication</h1><input autocomplete="one-time-code" maxlength="6" style="width:200px;height:30px;opacity:0">`,
+  "separate boxes for a date": `<h1>Pick a time</h1>${row(six('inputmode="numeric" placeholder="MM"'))}`,
+};
+
 export type Ctx = { port: number };
 /** The pages, by path. A page may read its query string (`label`: the same box with different words). */
 export const PAGES: Record<string, (u: URL, c: Ctx) => string> = {
@@ -127,6 +155,7 @@ export const PAGES: Record<string, (u: URL, c: Ctx) => string> = {
           : box(attrs, text)
     }`;
   },
+  "/shape": (u) => `${head("Site")}${{ ...CODE_SHAPES, ...OTHER_SHAPES }[q(u, "n")] ?? ""}`,
   "/seg6": () => seg(6),
   "/seg8": () => seg(8),
   "/seg6-paste": () => seg(6, "paste"),

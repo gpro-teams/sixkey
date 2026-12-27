@@ -11,10 +11,13 @@ const box = (f: Partial<Feat> = {}): Feat => ({
   pattern: "",
   max: 0,
   ids: "",
+  cls: "",
+  own: "",
   label: "",
   segments: 0,
   urlHint: false,
   alone: false,
+  context: 0,
   ...f,
 });
 const qualifies = (f: Partial<Feat>) => score(box(f)).score >= THRESHOLD;
@@ -87,6 +90,74 @@ describe("boxes that take an authenticator code (offered at THRESHOLD)", () => {
     expect(qualifies({ segments: 6, label: "Verification code" })).toBe(true);
     expect(qualifies({ segments: 8, autocomplete: "one-time-code" })).toBe(true);
     expect(qualifies({ segments: 6 })).toBe(false); // six small boxes are not a code by themselves
+  });
+  it("shapes real login pages use: names that carry a password word, words run together, no length given", () => {
+    const missed = (
+      [
+        ["a one-time code named a PIN", { type: "tel", ids: "totpPin", label: "Enter code" }],
+        ["a one-time password by name", { ids: "one-time-password", max: 6 }],
+        ["otpPassword", { ids: "otpPassword", label: "OTP", max: 6 }],
+        ["a PIN-input component", { ids: "pin-input", label: "Verification code", segments: 6, inputmode: "numeric" }],
+        ["autofill turned off with new-password", { autocomplete: "new-password", label: "两步验证码", max: 6 }],
+        ["Latin next to Chinese", { label: "请输入2FA验证码" }],
+        ["Latin next to one ideograph", { label: "请输入6位MFA码" }],
+        ["Latin next to Hangul", { label: "OTP번호" }],
+        ["双因素", { label: "双因素认证码" }],
+        ["一次性密码", { label: "一次性密码" }],
+        ["二要素", { label: "二要素認証コード" }],
+        ["2차 인증", { label: "2차 인증 코드" }],
+        ["验证代码", { label: "输入验证代码", max: 6 }],
+        ["a lone 验证码 box", { label: "请输入验证码", alone: true }],
+        ["a lone verification code box", { label: "Verification code", alone: true }],
+        ["a lone box named otp", { ids: "otp", alone: true }],
+        ["otc", { ids: "otc", label: "Code", alone: true }],
+        ["otpcode in one word", { ids: "auth-otpcode", max: 6 }],
+        ["tfatoken in one word", { ids: "tfatoken", max: 6 }],
+        ["numbered boxes", { ids: "otp0", segments: 6 }],
+        ["a class that says card", { ids: "code", cls: "auth-card-input", autocomplete: "one-time-code", max: 6 }],
+        ["a plain box on a two-factor page", { ids: "code", inputmode: "numeric", alone: true, context: 1 }],
+      ] as [string, Partial<Feat>][]
+    )
+      .filter(([, f]) => !qualifies(f))
+      .map(([name]) => name);
+    expect(missed).toEqual([]);
+  });
+  it("and what those shapes must not let in", () => {
+    const offered = (
+      [
+        ["a PIN of the user's own", { ids: "pin-input", label: "Enter your PIN", segments: 6, inputmode: "numeric" }],
+        ["a password box", { type: "password", ids: "pin", label: "Security code", max: 6 }],
+        ["a new password", { type: "password", autocomplete: "new-password", label: "One-time password" }],
+        ["a lone code sent by SMS", { label: "短信验证码", alone: true }],
+        ["a code beside a password", { label: "请输入验证码" }],
+        ["a recovery code", { ids: "recovery_code", label: "Two-factor recovery code", alone: true, context: 1 }],
+        ["a backup code by its label", { own: "Backup code", label: "Backup code", alone: true, context: 1 }],
+        [
+          "a box named as something else under a two-factor heading",
+          {
+            ids: "device_name",
+            own: "Device name",
+            label: "Two-factor authentication Device name",
+            alone: true,
+            context: 1,
+          },
+        ],
+        [
+          "a password to confirm under a two-factor heading",
+          {
+            type: "password",
+            ids: "confirm",
+            own: "Confirm your password",
+            label: "Two-factor authentication Confirm your password",
+          },
+        ],
+        ["a card box by its class alone", { ids: "code", cls: "card", label: "Security code", max: 4 }],
+        ["a phone box on a two-factor page", { ids: "phone", type: "tel", label: "Phone", alone: true, context: 1 }],
+      ] as [string, Partial<Feat>][]
+    )
+      .filter(([, f]) => qualifies(f))
+      .map(([name]) => name);
+    expect(offered).toEqual([]);
   });
   it("the page's address can tip a borderline box, and a lone candidate gets a little", () => {
     expect(qualifies({ label: "Code", max: 6, inputmode: "numeric", urlHint: true })).toBe(true);

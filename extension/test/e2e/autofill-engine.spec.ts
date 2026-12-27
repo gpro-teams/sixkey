@@ -7,7 +7,7 @@ import { chromium, expect, test, type Browser, type Frame, type Page } from "@pl
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { servePages } from "../helpers/autofill-pages";
+import { CODE_SHAPES, OTHER_SHAPES, servePages } from "../helpers/autofill-pages";
 
 const ENGINE = readFileSync(resolve(import.meta.dirname, "../../dist-e2e/inject/otp.js"), "utf8");
 const CODE = "482915";
@@ -233,6 +233,29 @@ test("search, phone, e-mail, card, ZIP, coupon, captcha and password boxes: none
     await page.locator(sel).focus();
     expect((await inspect(page)).c, sel).toEqual([]);
   }
+});
+
+test("the ways components and login pages build a code box: each is found and takes the code", async () => {
+  const got = await Promise.all(
+    Object.keys(CODE_SHAPES).map(async (n) => {
+      const page = await open(`/shape?n=${encodeURIComponent(n)}`);
+      const best = (await inspect(page)).c.find((c) => !c.weak);
+      const r = best && (await fill(page, CODE, ORIGIN(), "127.0.0.1", ORIGIN(), best.t));
+      const typed = await page.locator("input").evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value));
+      return [n, r?.ok, typed.join("")];
+    }),
+  );
+  expect(got).toEqual(Object.keys(CODE_SHAPES).map((n) => [n, true, CODE]));
+});
+
+test("boxes for something else on pages with the same words: none is offered", async () => {
+  const offered = await Promise.all(
+    Object.keys(OTHER_SHAPES).map(async (n) => {
+      const page = await open(`/shape?n=${encodeURIComponent(n)}`);
+      return (await inspect(page)).c.some((c) => !c.weak) ? [n] : [];
+    }),
+  );
+  expect(offered.flat()).toEqual([]);
 });
 
 test("an SMS code page: the label says the code was sent, so it is not offered as an authenticator box", async () => {
