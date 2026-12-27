@@ -6,11 +6,8 @@ export const NAME_RE = /^sixkey-backup-[\w-]+(?: \(\d+\))?\.json$/;
 
 /** Why the last run wrote nothing: the browser asks where to save; it refused the file; nothing would open it; no data. */
 export type LbError = "asks" | "refused" | "no_password" | "unreadable";
-/**
- * The file this computer writes: whose vault, its name without the browser's " (1)", its name, the vault's save counter
- * in it, its download.
- */
-export type LbFile = { vaultId: string; base: string; name: string; seq: number; dl: number };
+/** The file this computer writes: whose vault, its name without the browser's " (1)", its name, the vault's save counter. */
+export type LbFile = { vaultId: string; base: string; name: string; seq: number };
 export type LbState = {
   v: 1;
   on: boolean;
@@ -43,7 +40,7 @@ export function parseLbState(x: unknown): LbState {
   const time = (t: unknown) => (typeof t === "number" && Number.isFinite(t) ? t : null);
   const f = isRecord(x.file) ? x.file : null;
   const file =
-    f && [f.vaultId, f.base, f.name].every((s) => typeof s === "string") && [f.seq, f.dl].every(Number.isSafeInteger)
+    f && [f.vaultId, f.base, f.name].every((s) => typeof s === "string") && Number.isSafeInteger(f.seq)
       ? (f as unknown as LbFile)
       : null;
   return {

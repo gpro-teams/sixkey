@@ -61,7 +61,7 @@ export function LocalCard() {
   }
   const turnOn = () =>
     act(async () => {
-      if (await chrome.permissions.request({ permissions: ["downloads"] })) await ask("sk-lb-on");
+      if (await chrome.permissions.request({ permissions: ["downloads", "downloads.ui"] })) await ask("sk-lb-on");
     });
 
   if (!ready || !st) return null;

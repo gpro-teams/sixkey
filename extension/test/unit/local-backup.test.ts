@@ -31,11 +31,12 @@ type Folder = Map<string, string>;
 function world(folder: Folder = new Map(), o: { asks?: boolean } = {}) {
   const kv = new MemoryKV();
   const lock = createMutex();
-  const s = { t: T, gen: g1, asks: o.asks ?? false, dialogs: 0, granted: true };
+  const s = { t: T, gen: g1, asks: o.asks ?? false, dialogs: 0, granted: true, ui: true, popped: 0 };
+  let ids = 0;
   const items = new Map<number, { id: number; state: string; filename: string; error?: string }>();
   const dl = {
     download: async (d: { url: string; filename: string; conflictAction: string }) => {
-      const id = items.size + 1;
+      const id = ++ids;
       if (s.asks) {
         s.dialogs++;
         items.set(id, { id, state: "in_progress", filename: "" });
@@ -46,11 +47,16 @@ function world(folder: Folder = new Map(), o: { asks?: boolean } = {}) {
         for (let n = 1; folder.has(key); n++) key = d.filename.replace(/\.json$/, ` (${n}).json`);
       folder.set(key, atob(d.url.split(",")[1]!));
       items.set(id, { id, state: "complete", filename: `/Users/someone/Downloads/${key}` });
+      if (s.ui) s.popped++;
       return id;
     },
     search: async ({ id }: { id: number }) => [items.get(id)].filter((i) => i !== undefined),
     cancel: async (id: number) => void Object.assign(items.get(id)!, { state: "interrupted", error: "USER_CANCELED" }),
     erase: async ({ id }: { id: number }) => void items.delete(id),
+    setUiOptions: async ({ enabled }: { enabled: boolean }) => {
+      if (enabled) s.popped += [...items.values()].filter((i) => i.state === "complete").length;
+      s.ui = enabled;
+    },
   } as unknown as Downloads;
   const alarms = new Map<string, number>();
   const w = createLocalBackup({
@@ -80,6 +86,7 @@ it("keeps one file up to date, and never replaces one that another install or a 
   await a.w.now();
   expect([...a.folder.keys()]).toEqual([`${NAME()}.json`]);
   expect(await accountsIn(a.folder.get(`${NAME()}.json`)!)).toEqual(["GitHub", "GitLab"]);
+  expect([a.s.popped, a.s.ui]).toEqual([0, true]); // no download bubble, and the user's own downloads show theirs
 
   // removed from the folder: written again
   a.folder.clear();
@@ -110,6 +117,7 @@ it("stops at a browser that asks where to save, until the user asks again, and g
   const { w, s, folder, alarms, state } = world(new Map(), { asks: true });
   expect(await w.on()).toEqual({ ok: false });
   expect(await state()).toMatchObject({ on: true, err: "asks", lastOk: null });
+  expect(s.ui).toBe(true);
   expect(s.t - T).toBeGreaterThanOrEqual(ASK_MS);
   await w.changed();
   await w.routine(false);
@@ -118,6 +126,9 @@ it("stops at a browser that asks where to save, until the user asks again, and g
   s.asks = false;
   expect(await w.now()).toEqual({ ok: true });
   expect(folder.size).toBe(1);
+  s.ui = false; // as a worker stopped during a write leaves it
+  await w.start();
+  expect(s.ui).toBe(true);
   await w.off();
   expect([s.granted, (await state()).on, folder.size]).toEqual([false, false, 1]);
 });
