@@ -10,7 +10,7 @@
 //     a vault restored from an older copy, nor the store's fall back to one (cloud-mark.ts forgets the name) replaces a
 //     file that may hold more.
 //   - `downloads` is an optional permission: asked for in the click that turns the backup on, given back when it is
-//     turned off.
+//     turned off. `downloads.ui` goes with it, to write without the browser's download bubble.
 //   - A browser set to ask where to save each file opens its dialog at every write. No extension can read that setting: a
 //     download still without a file name after ASK_MS is waiting for the dialog. Nothing more is written until the user
 //     asks for it on the card ("asks").
@@ -34,7 +34,7 @@ const POLL_MS = 250;
 export const LB_FOLDER = "Sixkey";
 
 /** The part of chrome.downloads this needs. */
-export type Downloads = Pick<typeof chrome.downloads, "download" | "search" | "cancel" | "erase">;
+export type Downloads = Pick<typeof chrome.downloads, "download" | "search" | "cancel" | "erase" | "setUiOptions">;
 
 class LbFailure extends Error {
   constructor(readonly code: LbError) {
@@ -48,14 +48,35 @@ export function baseName(vaultId: string, now: number): string {
   return `sixkey-backup-${vaultId.slice(0, 8)}-${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}`;
 }
 
-/** Writes `text` to the folder under `name`, replacing that file or, without `replace`, under the first free name. */
-export async function writeFile(
+/** Shows or hides the browser's download button and bubble; the write goes on without it where that fails. */
+async function showDownloads(dl: Downloads, enabled: boolean): Promise<void> {
+  try {
+    await dl.setUiOptions({ enabled });
+  } catch {
+    /* another extension keeps them hidden, or the browser has no such option */
+  }
+}
+
+/**
+ * Writes `text` to the folder under `name`, replacing that file or, without `replace`, under the first free name, and
+ * returns the name it got. The bubble opens when a download completes: it is hidden until the entry is off the list.
+ */
+export async function writeFile(...args: Parameters<typeof write>): Promise<string> {
+  await showDownloads(args[0], false);
+  try {
+    return await write(...args);
+  } finally {
+    await showDownloads(args[0], true);
+  }
+}
+
+async function write(
   dl: Downloads,
   name: string,
   text: string,
   replace: boolean,
   wait: (ms: number) => Promise<void>,
-): Promise<{ id: number; name: string }> {
+): Promise<string> {
   const id = await dl.download({
     url: `data:application/octet-stream;base64,${toB64(utf8(text))}`,
     filename: `${LB_FOLDER}/${name}`,
@@ -74,7 +95,8 @@ export async function writeFile(
       const [folder, saved] = item.filename.split(/[\\/]/).slice(-2);
       // a dialog the user answered: every write would open it again
       if (folder !== LB_FOLDER || !NAME_RE.test(saved ?? "")) throw new LbFailure("asks");
-      return { id, name: saved! };
+      await dl.erase({ id }).catch(() => undefined);
+      return saved!;
     }
     if (item.state === "interrupted") return drop(item.error === "USER_CANCELED" ? "asks" : "refused");
     if (item.filename === "" && waited >= ASK_MS) throw new LbFailure("asks"); // not cancelled: its dialog can still save
@@ -131,10 +153,8 @@ export function createLocalBackup(d: LocalBackupDeps) {
     // a save counter behind the file's: an older copy of the vault, whose file must not replace a newer one's
     const own = was?.vaultId === vaultId && was.base === base && was.seq <= gen.seq ? was : null;
     const text = cloudBackupText(await makeCloudBackup(gen, "both", d.app));
-    const { id, name } = await writeFile(dl, own?.name ?? `${base}.json`, text, own !== null, wait);
-    // the browser's list of downloads keeps one entry, the last write's
-    if (was) await dl.erase({ id: was.dl }).catch(() => undefined);
-    return { vaultId, base, name, seq: gen.seq, dl: id };
+    const name = await writeFile(dl, own?.name ?? `${base}.json`, text, own !== null, wait);
+    return { vaultId, base, name, seq: gen.seq };
   }
 
   async function once(): Promise<void> {
@@ -180,6 +200,11 @@ export function createLocalBackup(d: LocalBackupDeps) {
   }
 
   return {
+    /** At the worker's start: a worker stopped during a write left the download button hidden until the browser closes. */
+    async start(): Promise<void> {
+      const dl = d.downloads();
+      if (dl) await showDownloads(dl, true);
+    },
     changed: () => sched.changed(),
     routine: (pendingAlarm: boolean) => sched.routine(pendingAlarm),
     alarm: (name: string) => sched.alarm(name),

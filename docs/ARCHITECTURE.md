@@ -249,11 +249,11 @@ worker's shortcut yet); nothing of it is written to any area.
   lock that committed it, and are taken only while the vault on disk is still that generation; a removal also only if this
   device's own copy then fits. Sixkey makes no request for it: Chrome syncs the area.
 - **The backup in the Downloads folder.** `platform/local-backup.ts`, in the worker too, writes the same file through
-  `chrome.downloads` (an optional permission) into `Sixkey` in the downloads folder, on the same schedule: one file per
-  vault and month. It overwrites only a file this install wrote and still knows by name; the first write of a name, one
-  after a reinstall and one after the store fell back to an older copy take a free name. It succeeds only once Chrome
-  reports the download complete, and stops where the browser asks where to save each file. The settings page sends
-  `sk-lb-on`, `sk-lb-off` and `sk-lb-now`.
+  `chrome.downloads` (an optional permission, with `downloads.ui` to keep the download bubble shut) into `Sixkey` in the
+  downloads folder, on the same schedule: one file per vault and month. It overwrites only a file this install wrote and
+  still knows by name; the first write of a name, one after a reinstall and one after the store fell back to an older copy
+  take a free name. It succeeds only once Chrome reports the download complete, and stops where the browser asks where to
+  save each file. The settings page sends `sk-lb-on`, `sk-lb-off` and `sk-lb-now`.
 - **The sync server is not trusted with secrets.** Sync is designed so that a malicious or breached server (attacker
   A1 in SYNC-DESIGN §1.2) sees only ciphertext, wrapped keys and coarse metadata. Its remaining power (offline guessing
   of the master password against the wrapped key, withholding updates) is stated in the residual column there.

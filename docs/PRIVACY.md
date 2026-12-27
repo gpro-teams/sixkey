@@ -186,7 +186,7 @@ new computer, your master password (or your recovery key) brings it back.
 
 "Automatic backup to this computer" (Settings › Backup, and the end of first run) keeps an encrypted copy of your vault
 as a file in `Sixkey` in the browser's downloads folder. Turning it on asks Chrome for the optional permission to manage
-downloads; turning it off gives it back and leaves the files.
+downloads (`downloads` and `downloads.ui`); turning it off gives it back and leaves the files.
 
 - **What is written:** the same copy as the backup in Chrome sync's: the encrypted accounts with the master-password and
   recovery-key wraps, never a device key, a PIN or earlier keys. One file for each month, updated after each change and once a
@@ -194,7 +194,8 @@ downloads; turning it off gives it back and leaves the files.
   recovery key.
 - **Where it goes:** that folder on this computer, and wherever you or your system copy the folder, a cloud drive that
   syncs it for example. Sixkey sends it nowhere. Sixkey looks up its own downloads only, to see that the file was
-  written, and removes its own earlier entries from the browser's list of downloads.
+  written. While it writes, it hides the browser's download button and bubble, then removes its own entry from the
+  browser's list of downloads.
 - **Afterwards:** removing Sixkey or clearing the browser's data leaves the files. Delete them in the folder.
 - **On this computer:** `sk_lb`: whether it is on, the file's name, the vault's random ID and save counter, the times of the
   last write and try, and the kind of the last error.

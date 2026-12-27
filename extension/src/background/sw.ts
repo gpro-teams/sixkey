@@ -65,12 +65,13 @@ const localBackup = createLocalBackup({
   lock: webLock("sixkey-csb"), // the store's recovery hook writes both backups' records under it
   load: () => rt.store.load(),
   downloads: () => (chrome as { downloads?: typeof chrome.downloads }).downloads,
-  giveBack: () => chrome.permissions.remove({ permissions: ["downloads"] }).catch(() => false),
+  giveBack: () => chrome.permissions.remove({ permissions: ["downloads", "downloads.ui"] }).catch(() => false),
   alarms: chrome.alarms,
   now: () => Date.now(),
   app: `Sixkey ${chrome.runtime.getManifest().version}`,
   ...(typeof __CSB_E2E__ === "boolean" && __CSB_E2E__ ? { soonMs: 5_000 } : {}),
 });
+void localBackup.start();
 // The link with Sixkey for Mac, when the person turned it on (platform/mac-link.ts): the vault sent a moment after a
 // commit, and the Mac's copy merged (what the host answers with, and a pull once a minute while unlocked).
 const macLink = createMacLink({
