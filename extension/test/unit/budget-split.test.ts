@@ -455,7 +455,7 @@ describe("the settings page's text parts", () => {
         importedFrom.set(local!, `src/options/${m[2]}.tsx`);
       }
     const wrapped = [...parts.matchAll(/^export const (\w+) = gated\("([a-z]+)", (\w+)(?:, "([a-z-]+)")?\);$/gm)];
-    expect(wrapped.length).toBe(16);
+    expect(wrapped.length).toBe(17);
     for (const [, , part, local] of wrapped)
       expect(SETTINGS_PARTS[part!], `${local} in ${part}`).toContain(importedFrom.get(local!));
     expect(wrapped.map((w) => w[3]).sort()).toEqual([...importedFrom.keys()].sort());

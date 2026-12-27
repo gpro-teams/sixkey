@@ -7,6 +7,8 @@ history begins there.
 
 ## Unreleased
 
+- Locked out with neither the master password nor the recovery key: "Use recovery key" now leads on to starting over with
+  an empty vault. The old data can be saved to a file first, and backups made before stay.
 - The Fill shortcut on a locked Sixkey that is not linked with Sixkey for Mac asks for the unlock first, also on a page
   where it finds no code box.
 

@@ -15,9 +15,12 @@ export type ResetOutcome = "unlocked" | "locked" | null;
 export function ResetPassword({
   ctx,
   onLeave,
+  onStartOver,
 }: {
   ctx: Ctx;
   onLeave: (outcome: ResetOutcome) => void;
+  /** No recovery key either (Misc.tsx StartOver). */
+  onStartOver: () => void;
   onHolding?: (holding: boolean) => void;
 }) {
   const { rt } = ctx;
@@ -100,6 +103,9 @@ export function ResetPassword({
           </button>
           <button type="button" class="btn sm ghost" id="reset-cancel" disabled={busy} onClick={() => onLeave(null)}>
             {t("cancel")}
+          </button>
+          <button type="button" class="btn sm quiet" id="reset-start-over" disabled={busy} onClick={onStartOver}>
+            {t("lockNoKey")}
           </button>
         </div>
       </form>

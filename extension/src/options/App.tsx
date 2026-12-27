@@ -31,6 +31,7 @@ import {
   SecurityKeys,
   SecurityRecord,
   SetupReady,
+  StartOver,
   Trash,
   UnlockBar,
 } from "./parts";
@@ -75,9 +76,15 @@ const setupFromHash = (): SetupStart => ({
 const clearSetupHash = () => {
   if (location.hash.startsWith("#setup")) history.replaceState(null, "", location.pathname + location.search);
 };
-/** #reset comes from the popup's "Set a new password": the reset runs here, where the page survives a focus change. */
-const clearResetHash = () => {
-  if (location.hash === "#reset") history.replaceState(null, "", location.pathname + location.search);
+/**
+ * #reset comes from the popup's "Set a new password", and #start-over from its "No recovery key either?": both run here,
+ * where the page survives a focus change.
+ */
+type NoPassword = "reset" | "start-over";
+const noPasswordFromHash = (): NoPassword | null =>
+  location.hash === "#reset" ? "reset" : location.hash === "#start-over" ? "start-over" : null;
+const clearNoPasswordHash = () => {
+  if (noPasswordFromHash()) history.replaceState(null, "", location.pathname + location.search);
 };
 
 export function App() {
@@ -111,7 +118,7 @@ export function App() {
   const [setup, setSetup] = useState<SetupStart | null>(null);
   const [holding, setHolding] = useState(false); // the wizard has prepared keys: no reload (the language menu) until it is done
   const [ready, setReady] = useState<SetupDone | null>(null);
-  const [resetting, setResetting] = useState(() => location.hash === "#reset"); // shown only while the vault is locked
+  const [noPassword, setNoPassword] = useState(noPasswordFromHash); // shown only while the vault is locked
   const [resetDone, setResetDone] = useState<ResetOutcome>(null);
   // The leaf the hash names (null: none, so the default). Back and Forward, the rail's links and every link to a part of
   // the page change the hash, and with it this: the page shows what its address says.
@@ -298,8 +305,8 @@ export function App() {
     setReady(r);
   };
   const resetLeft = (outcome: ResetOutcome) => {
-    clearResetHash();
-    setResetting(false);
+    clearNoPasswordHash();
+    setNoPassword(null);
     setResetDone(outcome);
     void reload();
   };
@@ -350,8 +357,23 @@ export function App() {
               </p>
             )}
             {status.state === "locked" &&
-              (resetting ? (
-                <ResetPassword ctx={ctx} onLeave={resetLeft} onHolding={setHolding} />
+              (noPassword === "reset" ? (
+                <ResetPassword
+                  ctx={ctx}
+                  onLeave={resetLeft}
+                  onStartOver={() => setNoPassword("start-over")}
+                  onHolding={setHolding}
+                />
+              ) : noPassword === "start-over" ? (
+                <StartOver
+                  {...ctx}
+                  onSetup={(s) => {
+                    clearNoPasswordHash();
+                    setNoPassword(null); // the wizard left early: back to the unlock
+                    setSetup(s);
+                  }}
+                  onCancel={() => resetLeft(null)}
+                />
               ) : (
                 <UnlockBar ctx={ctx} />
               ))}

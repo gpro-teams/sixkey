@@ -25,5 +25,8 @@
   },
   "pinRetry": {
     "message": "Sixkey locked meanwhile. Enter the PIN again."
+  },
+  "lockNoKey": {
+    "message": "No recovery key either? Start over"
   }
 }
