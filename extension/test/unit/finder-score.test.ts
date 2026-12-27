@@ -115,6 +115,12 @@ describe("boxes that take an authenticator code (offered at THRESHOLD)", () => {
         ["tfatoken in one word", { ids: "tfatoken", max: 6 }],
         ["numbered boxes", { ids: "otp0", segments: 6 }],
         ["a class that says card", { ids: "code", cls: "auth-card-input", autocomplete: "one-time-code", max: 6 }],
+        ...["输入代码", "口令", "Código", "Codice", "Код", "コード", "코드", "Token"].map(
+          (own): [string, Partial<Feat>] => [
+            `a box named only ${own} under two-factor words`,
+            { own, label: `两步验证 ${own}` },
+          ],
+        ),
         ["a plain box on a two-factor page", { ids: "code", inputmode: "numeric", alone: true, context: 1 }],
       ] as [string, Partial<Feat>][]
     )
@@ -130,6 +136,10 @@ describe("boxes that take an authenticator code (offered at THRESHOLD)", () => {
         ["a new password", { type: "password", autocomplete: "new-password", label: "One-time password" }],
         ["a lone code sent by SMS", { label: "短信验证码", alone: true }],
         ["a code beside a password", { label: "请输入验证码" }],
+        [
+          "an invite code under a two-factor heading",
+          { own: "Invite code", label: "Two-factor authentication Invite code" },
+        ],
         ["a recovery code", { ids: "recovery_code", label: "Two-factor recovery code", alone: true, context: 1 }],
         ["a backup code by its label", { own: "Backup code", label: "Backup code", alone: true, context: 1 }],
         [

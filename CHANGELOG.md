@@ -7,9 +7,7 @@ history begins there.
 
 ## Unreleased
 
-- Fill finds the code box on more sites: separate boxes with no length, PIN-input components, boxes drawn over their
-  slots, names such as `totpPin` or `otpcode`, and pages that name the code only in a heading.
-- A field for a recovery code, a device name or your current password is no longer taken for a code box.
+- Fill finds the code box on more sites, and no longer takes a recovery code, device name or password field for one.
 
 ## 0.1.7 (2026-11-29)
 

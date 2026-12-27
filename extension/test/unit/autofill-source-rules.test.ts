@@ -113,7 +113,7 @@ describe("the finder (src/inject/otp.ts): what it may not do", () => {
       ["the box is still there, connected, visible and usable", /isConnected\s*&&\s*usable\(e\)/],
       ["the box is seen by the deep test (ancestors, ink, what is on top)", /usable\(e\)\s*&&\s*look\(e\)\s*>\s*0/],
       // every box of a group, not only the first, and for a rule's entry no box it may not promote
-      ["every box is still no vetoed field", /els\.map\(\(e\) => score\(featOf\(e, [^)]*\)\)\)/],
+      ["every box is still no vetoed field", /els\.map\(\(e\) => score\(groupFeat\(els, [^)]*, e\)\)\)/],
       ["the veto is read for each of them", /scs\.some\(\(x, i\) => x\.veto \|\|/],
       ["a rule's entry: none of its boxes is one a rule may not promote", /entry\.kind === "r" && !boostable\(/],
       ["a box a rule groups is not filled alone", /o\.kind === "r" && o\.els\.length > 1 && els\.some\(/],

@@ -55,7 +55,8 @@ const CODE = re(
     "codice di (?:verifica|sicurezza)|код (?:подтверждения|проверки|безопасности)",
   "验证码|验证代码|校验码|安全码|认证码|驗證碼|驗證代碼|安全碼|確認コード|認証コード|セキュリティコード|(?:인증|보안) ?코드|인증 ?번호",
 );
-const CODE_WORD = re("code", "");
+/** The bare word: little by itself, but a box named so takes the words around it as its own. */
+const CODE_WORD = re("code|codigo|codice|kode|код|token", "代码|代碼|(?<!登录)口令|コード|코드");
 /** The code was sent to the person (SMS, e-mail, a call): the page may not want an authenticator code (a soft negative). */
 const SENT = re(
   "text message|sms|sent to your (?:phone|mobile)|e-?mail(?:ed)?|phone call|mensaje de texto|correo|" +
@@ -79,10 +80,10 @@ const FILLER =
   /please|enter|type|input|your|the|here|digits?|characters?|请|請|输入|輸入|入力|입력|位|数字|數字|[^\p{L}]/gu;
 /** Not a code box at all, said in words (a hard negative: search, phone and card numbers; `score` vetoes captcha words). */
 const NOT_CODE = re(
-  "not a robot|search|query|phone number|mobile number|telephone|card number|credit card|" +
+  "(?:country|area|invite|invitation|referral|gift|product) code|fiscale?|not a robot|search|query|phone number|mobile number|telephone|card number|credit card|" +
     "cvv|cvc|postal|zip code|coupon|promo|voucher|buscar|suche|rechercher|телефон|поиск|numero de telefono|" +
     "telefonnummer|numero de telephone",
-  "人机验证|搜索|搜尋|搜寻|手机号|电话号码|電話番号|電話號碼|银行卡|卡号|信用卡|検索|圖形驗證碼|휴대폰 ?번호",
+  "邀请码|邀請碼|人机验证|搜索|搜尋|搜寻|手机号|电话号码|電話番号|電話號碼|银行卡|卡号|信用卡|検索|圖形驗證碼|휴대폰 ?번호",
 );
 // name, id, class and data-* tokens (split at non-letters and camel-case humps)
 // a strong word may run together with the next one ("otpcode", "tfatoken", "otp0")
@@ -472,9 +473,15 @@ function oneRow(g: HTMLInputElement[]): boolean {
  * What is read of a box or a group for its score: its first box's features, and for a group the words around it (two levels
  * up): the group's own name, which none of its boxes carries ("Enter the code", or "Card number").
  */
-const groupFeat = (els: HTMLInputElement[], alone: boolean): Feat => {
-  const f = featOf(els[0]!, els.length > 1 ? els.length : 0, alone, rowsOf);
-  if (els.length > 1) f.label += " " + textOf(els[0]!.parentElement?.parentElement, 120);
+const groupFeat = (els: HTMLInputElement[], alone: boolean, el = els[0]!): Feat => {
+  const f = featOf(el, els.length > 1 ? els.length : 0, alone, rowsOf);
+  if (els.length > 1) {
+    // from two levels up; a component that wraps each box has its words higher
+    let up = els[0]!.parentElement?.parentElement;
+    let t = textOf(up, 120);
+    for (let i = 0; !t && up && i < 2; i++) t = textOf((up = up.parentElement), 120);
+    f.label += " " + t;
+  }
   return f;
 };
 
@@ -652,7 +659,7 @@ function ruleCands(hint: Hint, all: HTMLInputElement[], inGroup: Set<HTMLInputEl
     }
     if (e.n === 0 ? els.length !== 1 || inGroup.has(els[0]!) : els.length !== e.n || !oneRow(els)) continue;
     if (els.some((el) => used.has(el))) continue;
-    if (!els.every((el) => boostable(el.type, score(featOf(el, e.n, alone, rowsOf))))) continue;
+    if (!els.every((el) => boostable(el.type, score(groupFeat(els, alone, el))))) continue;
     const f = groupFeat(els, alone);
     const sc = score(f);
     // and the group as the page names it: boxes under "Card number" or "Phone number" are no code
@@ -711,7 +718,7 @@ function inspect(hintArg?: unknown): Inspected | null {
     const f = groupFeat(els, alone);
     const sc = score(f);
     // every box of the group, not only the first: one that is no code box makes the group none
-    const veto = els.slice(1).some((e) => score(featOf(e, els.length, alone, rowsOf)).veto);
+    const veto = els.slice(1).some((e) => score(groupFeat(els, alone, e)).veto);
     pool.push({ els, f, sc: veto ? { ...sc, score: -100, veto } : sc, kind: "h", how: 0 });
   }
   for (const el of single) {
@@ -837,7 +844,7 @@ async function fill(code: string, origin: string, domain: string, top: string, t
     return { ok: false, r: "gone" };
   // every box, not only the first: no veto; for a rule's entry, none it may not promote either
   context = entry.alone ? contextOf(els[0]!) : 0;
-  const scs = els.map((e) => score(featOf(e, els.length > 1 ? els.length : 0, entry.alone, rowsOf)));
+  const scs = els.map((e) => score(groupFeat(els, entry.alone, e)));
   if (scs.some((x, i) => x.veto || (entry.kind === "r" && !boostable(els[i]!.type, x))))
     return { ok: false, r: "gone" };
   // a rule's group as the page names it now, as the look judged it
