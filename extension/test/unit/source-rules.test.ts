@@ -414,6 +414,7 @@ describe("source rules", () => {
     );
     expect(sites(/webLock\("sixkey-csb"\)/).map((s) => s.split(":")[0])).toEqual([
       "background/sw.ts",
+      "background/sw.ts", // the backup in the Downloads folder: the hook writes its record too
       "platform/runtime-base.ts",
     ]);
   });

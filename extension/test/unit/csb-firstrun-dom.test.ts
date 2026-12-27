@@ -691,7 +691,7 @@ describe("Settings › Backup › Choose file, a downloaded copy, with no readab
     // the end: what the restore found and how the backup goes on, from the backup's own text
     act(() => render(h(SetupReady, { rt: c.rt, ...done[0] } as never), root as unknown as Element));
     await shown("cs-backup-note");
-    expect(text("cs-after")).toBe(cs("csBackupOn"));
+    expect(text("cs-backup-note")).toBe(cs("csBackupOn"));
   }, 120_000);
 });
 

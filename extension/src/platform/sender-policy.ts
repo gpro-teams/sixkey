@@ -63,6 +63,10 @@ export const MESSAGE_SENDERS = {
   "sk-csb-restored": { to: "worker", from: ["options"] },
   "sk-csb-merged": { to: "worker", from: ["options"] },
   "sk-csb-drop": { to: "worker", from: ["options"] },
+  // The backup in the Downloads folder (platform/local-backup.ts): turned on and off, a run now. The settings page alone.
+  "sk-lb-on": { to: "worker", from: ["options"] },
+  "sk-lb-off": { to: "worker", from: ["options"] },
+  "sk-lb-now": { to: "worker", from: ["options"] },
 } as const satisfies Record<string, Row>;
 
 /** The backup in Chrome sync's messages: answered by their own listener, after the work (sw.ts). */
@@ -75,7 +79,10 @@ export const CSB_MESSAGES = [
   "sk-csb-merged",
   "sk-csb-drop",
 ] as const satisfies readonly MessageType[];
+/** The backup in the Downloads folder's, answered by the same listener. */
+export const LB_MESSAGES = ["sk-lb-on", "sk-lb-off", "sk-lb-now"] as const satisfies readonly MessageType[];
 export type CsbMessage = (typeof CSB_MESSAGES)[number];
+export type LbMessage = (typeof LB_MESSAGES)[number];
 
 export type MessageType = keyof typeof MESSAGE_SENDERS;
 

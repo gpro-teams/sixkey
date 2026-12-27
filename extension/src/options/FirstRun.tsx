@@ -19,7 +19,7 @@ import type { Runtime } from "../platform/runtime";
 import { formatDateTime, t } from "../ui/i18n";
 import { Icon } from "./icons";
 import { masterAccepts, measure, type Strength } from "../ui/strength";
-import { BoxTitle, errText, Panel, PasswordFields, RecoveryCodeBox } from "./shared";
+import { BoxTitle, errText, isCloudFile, Panel, PasswordFields, RecoveryCodeBox } from "./shared";
 import { cs } from "../ui/csb-text";
 import type { CsbOpened } from "./csb/open";
 import type { BackupOutcome } from "./csb/merge";
@@ -327,7 +327,13 @@ export function FirstRun({
       ) : (
         <div class="fr-step" ref={stepRef}>
           {step === "file" && (
-            <BackupFileStep backup={backup} onOpened={setBackup} onNext={() => setStep("password")} />
+            <BackupFileStep
+              rt={rt}
+              backup={backup}
+              onOpened={setBackup}
+              onCloud={onSwitch && ((o) => onSwitch({ mode: "csb", opened: o }))}
+              onNext={() => setStep("password")}
+            />
           )}
           {step === "csb" && start.mode === "csb" && !start.opened && Csb && (
             <Csb.CsbRestore rt={rt} onOpened={csbOpened} />
@@ -509,15 +515,21 @@ export function FirstRun({
  * stable selectors.
  */
 function BackupFileStep({
+  rt,
   backup,
   onOpened,
+  onCloud,
   onNext,
 }: {
+  rt: Pick<Runtime, "settings">;
   backup: OpenedBackup | null;
   onOpened: (b: OpenedBackup | null) => void;
+  /** A copy of an automatic backup opened: the wizard goes on as after a restore from Chrome Sync. */
+  onCloud: ((o: CsbOpened) => void) | undefined;
   onNext: () => void;
 }) {
   const [pending, setPending] = useState<unknown>(null);
+  const [cloud, setCloud] = useState(false); // `pending` is a copy of an automatic backup
   const [openPw, setOpenPw] = useState("");
   const [error, setError] = useState<string | null>(null);
 
@@ -526,7 +538,11 @@ function BackupFileStep({
     onOpened(null);
     try {
       const json: unknown = JSON.parse(await file.text());
-      parseBackupFile(json);
+      const copy = !!onCloud && isCloudFile(json);
+      if (copy)
+        await cs.loaded; // its label's words
+      else parseBackupFile(json);
+      setCloud(copy);
       setPending(json);
       setOpenPw("");
     } catch (e) {
@@ -537,6 +553,12 @@ function BackupFileStep({
     ev.preventDefault();
     setError(null);
     try {
+      if (cloud && onCloud) {
+        const r = await (await csbPages()).openCloudFile(pending, openPw, await rt.settings.deviceId());
+        if (!r) return setError(cs("csWrongFile"));
+        if (r === "typo") return setError(cs("csKeyTypo"));
+        return onCloud({ restore: r, typed: openPw, partial: 0, unusable: 0, slots: false });
+      }
       onOpened(await openBackup(pending, openPw));
       setPending(null);
       setOpenPw("");
@@ -579,7 +601,7 @@ function BackupFileStep({
       {pending !== null && (
         <form onSubmit={unlockFile}>
           <div class="field">
-            <label for="fr-open-pw">{t("backupPasswordLabel")}</label>
+            <label for="fr-open-pw">{cloud ? cs("csFile") : t("backupPasswordLabel")}</label>
             <input
               id="fr-open-pw"
               type="password"
@@ -657,11 +679,10 @@ export function SetupReady({ rt, restored, opened, backup }: SetupDone & { rt: R
   const [Csb, setCsb] = useState<Awaited<ReturnType<typeof csbPages>> | null>(null);
   useEffect(() => {
     ref.current?.scrollIntoView({ block: "start" });
-    if (opened || backup)
-      void csbPages().then(
-        (m) => setCsb(() => m),
-        () => undefined,
-      );
+    void csbPages().then(
+      (m) => setCsb(() => m),
+      () => undefined,
+    );
   }, []);
   return (
     <div ref={ref} id="fr-hint" class="box banner fr-ready" role="status">

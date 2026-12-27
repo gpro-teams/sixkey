@@ -8,7 +8,7 @@
 //     shared one, with what it costs beside it. Nothing is written before "完成", and nothing
 //     while the vault has no account.
 //   - CsbAfter: at the end, what a restore found (the lines that apply), the newer master password elsewhere, and how
-//     the backup goes on when it does not continue the copy restored from.
+//     the backup goes on when it does not continue the copy restored from; then the backup in the Downloads folder.
 import { useEffect, useState } from "preact/hooks";
 import type { Runtime } from "../../platform/runtime";
 import { cs, isChrome } from "../../ui/csb-text";
@@ -17,6 +17,7 @@ import { masterAccepts, measure, type Strength } from "../../ui/strength";
 import { ServiceError } from "../../core/service/service-error";
 import { Icon } from "../icons";
 import { BoxTitle, errText, PasswordFields } from "../shared";
+import { LocalCard } from "./LocalCard";
 import type { BackupOutcome } from "./merge";
 import { ago } from "./model";
 import { openBackups, resultLines, type CsbOpened } from "./open";
@@ -283,6 +284,7 @@ export function CsbAfter({ rt, opened, backup }: { rt: Runtime; opened?: CsbOpen
           <span>{cs("csNewSet")}</span>
         </p>
       )}
+      <LocalCard />
     </div>
   );
 }

@@ -296,15 +296,16 @@ const PERMISSIONS = [
   "idle",
   "offscreen",
   "sidePanel",
-  ...(flavour === "e2e" ? ["clipboardRead", "clipboardWrite"] : []),
+  ...(flavour === "e2e" ? ["clipboardRead", "clipboardWrite", "downloads"] : []),
 ];
 // Optional permissions the user may grant later: its own allow-list, kept apart from the rules above (a later feature
 // that needs one, such as the YubiKey design's native messaging, adds it here deliberately).
 // `scripting`: autofill's, optional (above); every build must offer it, or autofill could never run.
 // `nativeMessaging`: the link with Sixkey for Mac (platform/mac-link.ts), asked only in the click that turns it on.
+// `downloads`: the backup in the Downloads folder (platform/local-backup.ts), asked only in the click that turns it on.
 // Never `identity` (no build signs in to Google or anything else; the identity rule below says so by name), and never
 // `management` (MANAGEMENT_CALLS above).
-const OPTIONAL_ALLOWED = ["clipboardRead", "clipboardWrite", "scripting", "nativeMessaging"];
+const OPTIONAL_ALLOWED = ["clipboardRead", "clipboardWrite", "scripting", "nativeMessaging", "downloads"];
 // No build, the developer build included, names Google's API and OAuth endpoints or Drive (Drive's v3 API and its
 // uploads, the token, its revocation and the scopes, all under googleapis.com; the sign-in window's authorisation
 // endpoint; Drive itself), or carries a mark of the Google Drive backup path that no build has (its fake Drive, its

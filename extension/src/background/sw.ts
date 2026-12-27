@@ -18,8 +18,10 @@ import {
   contentSender,
   contentType,
   CSB_MESSAGES,
+  LB_MESSAGES,
   rulesMessage,
   type CsbMessage,
+  type LbMessage,
   type MessageFor,
 } from "../platform/sender-policy";
 import { dropServerSyncLeftovers } from "../platform/server-sync-leftovers";
@@ -34,6 +36,7 @@ import { createCsbWorker, CSB_RETRY_ALARM, CSB_SOON_ALARM, watchVault } from "..
 import { webLock } from "../platform/locks";
 import { createMacLink, fillFromMac } from "../platform/mac-link";
 import { pinForMac } from "../platform/mac-pin";
+import { createLocalBackup, LB_RETRY_ALARM, LB_SOON_ALARM } from "../platform/local-backup";
 
 const rt = createRuntime();
 
@@ -55,6 +58,19 @@ const csb = createCsbWorker({
   note: (line) => note(line),
   ...(typeof __CSB_E2E__ === "boolean" && __CSB_E2E__ ? { soonMs: 5_000 } : {}),
 });
+// The backup in the Downloads folder (platform/local-backup.ts), off until the settings page turns it on (sk-lb-on). Its
+// API is there only once `downloads`, an optional permission, is granted: looked up at each use.
+const localBackup = createLocalBackup({
+  kv: new ChromeLocalKV(chrome.storage.local),
+  lock: webLock("sixkey-csb"), // the store's recovery hook writes both backups' records under it
+  load: () => rt.store.load(),
+  downloads: () => (chrome as { downloads?: typeof chrome.downloads }).downloads,
+  giveBack: () => chrome.permissions.remove({ permissions: ["downloads"] }).catch(() => false),
+  alarms: chrome.alarms,
+  now: () => Date.now(),
+  app: `Sixkey ${chrome.runtime.getManifest().version}`,
+  ...(typeof __CSB_E2E__ === "boolean" && __CSB_E2E__ ? { soonMs: 5_000 } : {}),
+});
 // The link with Sixkey for Mac, when the person turned it on (platform/mac-link.ts): the vault sent a moment after a
 // commit, and the Mac's copy merged (what the host answers with, and a pull once a minute while unlocked).
 const macLink = createMacLink({
@@ -69,6 +85,7 @@ void macLink.start();
 // the Mac link's send.
 watchVault(chrome.storage.local, () => {
   macLink.changed();
+  void localBackup.changed().catch(() => undefined);
   return csb.changed();
 });
 
@@ -146,6 +163,8 @@ async function routine(full: boolean): Promise<void> {
     // the backup in Chrome sync's daily check, and changes whose alarm was lost
     const armed = (await chrome.alarms.get(CSB_SOON_ALARM)) ?? (await chrome.alarms.get(CSB_RETRY_ALARM));
     await csb.routine(armed !== undefined);
+    const lbArmed = (await chrome.alarms.get(LB_SOON_ALARM)) ?? (await chrome.alarms.get(LB_RETRY_ALARM));
+    await localBackup.routine(lbArmed !== undefined);
   } catch {
     /* a failed routine must not stop the worker; the next wake-up retries */
   }
@@ -229,6 +248,7 @@ chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === ALARM_QUICK) void rescheduleQuickExpiry().catch(() => undefined);
   macLink.alarm(alarm.name); // the Mac link's pull (sk-mac-pull); false for every other
   csb.alarm(alarm.name); // the backup in Chrome sync's debounce and retries (sk-csb-*); false for every other
+  localBackup.alarm(alarm.name); // the backup in the Downloads folder's (sk-lb-*)
 });
 
 // Every automatic and quick lock is the soft lock: the unlocked key goes from every context (the lock epoch tells pages
@@ -304,7 +324,7 @@ async function ensureOffscreen(): Promise<void> {
 // handler, or a handler without a row, fails `npm run typecheck`.
 type Msg = { hash?: unknown; delayMs?: unknown };
 const HANDLERS: {
-  [K in Exclude<MessageFor<"worker">, CsbMessage>]: (m: Msg, reply: (r: unknown) => void) => void;
+  [K in Exclude<MessageFor<"worker">, CsbMessage | LbMessage>]: (m: Msg, reply: (r: unknown) => void) => void;
 } = {
   // Pages ask for the idle alarm to be re-armed after unlocking or using the vault.
   "sk-reschedule-autolock": () => void rescheduleAutoLock(),
@@ -322,12 +342,13 @@ const HANDLERS: {
   "sk-offscreen-done": () => void chrome.offscreen.closeDocument().catch(() => undefined),
 };
 
-const isCsb = (t: string): t is CsbMessage => (CSB_MESSAGES as readonly string[]).includes(t);
+const isBackup = (t: string): t is CsbMessage | LbMessage =>
+  ([...CSB_MESSAGES, ...LB_MESSAGES] as readonly string[]).includes(t);
 
 chrome.runtime.onMessage.addListener((msg: unknown, sender, sendResponse) => {
   const type = acceptedType(msg, sender, chrome.runtime.id, "worker");
   // the backup in Chrome sync's are answered by the listener below
-  if (type === null || isCsb(type)) return;
+  if (type === null || isBackup(type)) return;
   HANDLERS[type](msg as Msg, sendResponse); // answered at once or not at all: this listener never keeps the channel open
 });
 
@@ -343,10 +364,18 @@ const CSB_HANDLERS: { [K in CsbMessage]: (m: Record<string, unknown>) => Promise
   "sk-csb-merged": (m) => csb.merged(m),
   "sk-csb-drop": (m) => csb.drop(m),
 };
+/** The backup in the Downloads folder's: on (the permission granted in the page's click), off, a run now. */
+const LB_HANDLERS: { [K in LbMessage]: () => Promise<unknown> } = {
+  "sk-lb-on": () => localBackup.on(),
+  "sk-lb-off": () => localBackup.off(),
+  "sk-lb-now": () => localBackup.now(),
+};
 chrome.runtime.onMessage.addListener((msg: unknown, sender, sendResponse) => {
   const type = acceptedType(msg, sender, chrome.runtime.id, "worker");
-  if (type === null || !isCsb(type)) return;
-  void CSB_HANDLERS[type](msg as Record<string, unknown>).then(sendResponse, () => sendResponse({ ok: false }));
+  if (type === null || !isBackup(type)) return;
+  void { ...CSB_HANDLERS, ...LB_HANDLERS }
+    [type](msg as Record<string, unknown>)
+    .then(sendResponse, () => sendResponse({ ok: false }));
   return true;
 });
 

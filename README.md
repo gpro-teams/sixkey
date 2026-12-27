@@ -48,6 +48,9 @@ family, published and maintained by VIEW TECH LTD.
   recovery key. For a new vault in a profile only you use, its box at the end of first run is ticked; an existing vault
   takes one click; its status is always in view. Sixkey can confirm it handed the copy to Chrome, not that Chrome
   uploaded it. An encrypted backup file can also be saved by hand (Settings › Backup).
+- Backs up automatically into the Downloads folder too, once you turn it on: one encrypted file a month in
+  `Downloads/Sixkey`, updated after each change, which stays when the extension is removed or the browser's profile is
+  lost.
 - Can show its list in the browser's side panel instead of the popup.
 - Keeps several local copies (two slots, rolling and daily snapshots, a second copy in IndexedDB) so that a crash or a
   damaged write does not lose saved data, and reminds you to export an encrypted backup.

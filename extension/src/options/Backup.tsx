@@ -17,7 +17,7 @@ import type { SetupStart } from "./FirstRun";
 import type { Picked } from "../platform/file-access";
 import { handoffEpoch, handToAdd } from "./import-handoff";
 import { MasterField } from "./MasterField";
-import { BoxTitle, download, errText, Fold, Panel, PasswordFields, stamp, type Ctx } from "./shared";
+import { BoxTitle, download, errText, Fold, isCloudFile, Panel, PasswordFields, stamp, type Ctx } from "./shared";
 import { SubsetPicker } from "./SubsetPicker";
 import { cs } from "../ui/csb-text";
 import "./export.css";
@@ -27,8 +27,6 @@ import "./export.css";
  * backup's one lazy chunk (src/options/csb/CsbPages.ts).
  */
 const csbPages = () => import("./csb/CsbPages");
-/** A downloaded copy of that backup's format name (core/cloud/format.ts CLOUD_FORMAT), told from a backup file's here. */
-const CLOUD_FILE = "sixkey-cloud-backup";
 
 /** A file to save, and what to say once it is saved. */
 type Made = { name: string; text: string; type?: string; done: string };
@@ -381,7 +379,7 @@ export function Backup({ rt, status, vault, reload, onSetup }: Ctx & { onSetup: 
     }
     // a downloaded copy of the automatic backup: opened with the master password or the recovery key, as the restore
     // from Chrome Sync opens its copies
-    if (typeof json === "object" && json !== null && "format" in json && json.format === CLOUD_FILE) {
+    if (isCloudFile(json)) {
       setPending(null);
       setCloudFile(json);
       setOpenPw("");
@@ -488,6 +486,7 @@ export function Backup({ rt, status, vault, reload, onSetup }: Ctx & { onSetup: 
           }}
         />
       )}
+      {Csb && (status.state === "unlocked" || status.state === "locked") && <Csb.LocalCard />}
 
       {unlocked && !asks && (
         <div class="box warn" id="export-nopw">

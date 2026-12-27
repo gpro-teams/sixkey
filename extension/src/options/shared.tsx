@@ -120,6 +120,10 @@ export function download(name: string, text: string, type = "application/json"):
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
+/** Whether a chosen file is a copy of an automatic backup, by its format's name (core/cloud/format.ts CLOUD_FORMAT). */
+export const isCloudFile = (json: unknown): boolean =>
+  typeof json === "object" && json !== null && "format" in json && json.format === "sixkey-cloud-backup";
+
 export const stamp = () => new Date().toISOString().slice(0, 10).replace(/-/g, "");
 
 /**

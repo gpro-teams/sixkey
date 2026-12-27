@@ -6,7 +6,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { CONTENT_MESSAGES, CSB_MESSAGES, MESSAGE_SENDERS } from "../../src/platform/sender-policy";
+import { CONTENT_MESSAGES, CSB_MESSAGES, LB_MESSAGES, MESSAGE_SENDERS } from "../../src/platform/sender-policy";
 import { SCRIPT_ID } from "../../src/platform/autofill-register";
 
 const EXT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -52,6 +52,8 @@ const ALARM_NAMES = [
   "sk-sync-periodic",
   "sk-csb-soon", // the backup in Chrome sync's debounce (platform/csb-worker.ts)
   "sk-csb-retry", // and its retries
+  "sk-lb-soon", // the backup in the Downloads folder's, the same two (platform/local-backup.ts)
+  "sk-lb-retry",
   "sk-mac-pull", // the link with Sixkey for Mac: the Mac's copy, pulled once a minute while unlocked (platform/mac-link.ts)
 ];
 
@@ -193,11 +195,11 @@ describe("the listeners", () => {
       /onChanged\.addListener\(\(changes\) => \{\s*if \(VAULT_POINTER in changes\) void changed\(\)\.catch\(\(\) => undefined\);\s*\}\)/,
     );
     expect(csbWorker).not.toMatch(/newValue|oldValue/);
-    // and the worker's start watches the store's pointer once, for the backup in Chrome sync and the Mac link's send;
+    // and the worker's start watches the store's pointer once, for the two backups and the Mac link's send;
     // nothing watches storage.sync in the worker (its runs and its daily check suffice)
     expect(worker.match(/\bwatchVault\(/g)).toHaveLength(1);
     expect(worker).toMatch(
-      /^watchVault\(chrome\.storage\.local, \(\) => \{\n {2}macLink\.changed\(\);\n {2}return csb\.changed\(\);\n\}\);$/m,
+      /^watchVault\(chrome\.storage\.local, \(\) => \{\n {2}macLink\.changed\(\);\n {2}void localBackup\.changed\(\)\.catch\(\(\) => undefined\);\n {2}return csb\.changed\(\);\n\}\);$/m,
     );
     // (chrome.ts watches nothing)
     expect(file("platform/plugins/chrome.ts").code).not.toMatch(/onChanged/);
@@ -240,6 +242,10 @@ describe("the listeners", () => {
       /area\.onChanged\.addListener\(\(c\) => void \(\(CSB_CFG_KEY in c \|\| CSB_STATE_KEY in c\) && n\+\+\)\);/,
     );
     expect(marks).not.toMatch(/newValue|oldValue/);
+    // and the card of the backup in the Downloads folder: a change of its record reads it again
+    const lb = file("options/csb/LocalCard.tsx").code;
+    expect(lb.match(/onChanged\??\.addListener/g)).toHaveLength(1);
+    expect(lb).not.toMatch(/newValue|oldValue/);
     expect(users).toEqual([
       "options/App.tsx",
       "options/Backup.tsx",
@@ -250,6 +256,7 @@ describe("the listeners", () => {
       "options/PinBox.tsx",
       "options/SecurityCard.tsx",
       "options/csb/CsbCard.tsx", // the backup in Chrome's sync storage's card follows its two records (below)
+      "options/csb/LocalCard.tsx",
       "options/settings-store.ts", // the settings page follows a change of the settings record made elsewhere
       "options/shared.tsx",
       "platform/action-mode.ts", // the worker's: what the toolbar icon opens (above)
@@ -321,18 +328,21 @@ describe("the listeners", () => {
 
   it("the worker's handler tables have exactly the worker's rows", () => {
     const c = file("background/sw.ts").code;
-    const block = c.slice(c.indexOf("const HANDLERS"), c.indexOf("const isCsb"));
+    const block = c.slice(c.indexOf("const HANDLERS"), c.indexOf("const isBackup"));
     const keys = [...block.matchAll(/^ {2}"(sk-[a-z-]+)":/gm)].map((m) => m[1]!).sort();
-    const csbBlock = c.slice(c.indexOf("const CSB_HANDLERS"), c.lastIndexOf("chrome.runtime.onMessage.addListener"));
+    const csbBlock = c.slice(c.indexOf("const CSB_HANDLERS"), c.indexOf("const LB_HANDLERS"));
+    const lbBlock = c.slice(c.indexOf("const LB_HANDLERS"), c.lastIndexOf("chrome.runtime.onMessage.addListener"));
+    const lbKeys = [...lbBlock.matchAll(/^ {2}"(sk-[a-z-]+)":/gm)].map((m) => m[1]!).sort();
     const csbKeys = [...csbBlock.matchAll(/^ {2}"(sk-[a-z-]+)":/gm)].map((m) => m[1]!).sort();
     const worker = rows.filter((r) => MESSAGE_SENDERS[r as keyof typeof MESSAGE_SENDERS].to === "worker");
-    // the backup in Chrome sync's have their own table, answered after the work by their own listener; no row is the
+    // the two backups' have their own tables, answered after the work by one listener; no row is the
     // Google Drive backup's: every worker row has a handler, and every row has a sender
-    expect([...keys, ...csbKeys].sort()).toEqual(worker);
+    expect([...keys, ...csbKeys, ...lbKeys].sort()).toEqual(worker);
     expect(csbKeys).toEqual([...CSB_MESSAGES].sort());
+    expect(lbKeys).toEqual([...LB_MESSAGES].sort());
     for (const r of rows) expect(MESSAGE_SENDERS[r as keyof typeof MESSAGE_SENDERS].from.length, r).toBeGreaterThan(0);
     expect(c).not.toMatch(/sk-cloud-|CLOUD_HANDLERS|CloudMessage/);
-    expect(c).toMatch(/const HANDLERS: \{\s*\[K in Exclude<MessageFor<"worker">, CsbMessage>\]:/); // typed over the rows
+    expect(c).toMatch(/const HANDLERS: \{\s*\[K in Exclude<MessageFor<"worker">, CsbMessage \| LbMessage>\]:/); // typed over the rows
     expect(c).toMatch(/const CSB_HANDLERS: \{ \[K in CsbMessage\]:/);
   });
 

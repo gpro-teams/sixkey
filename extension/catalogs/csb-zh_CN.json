@@ -95,6 +95,27 @@
   "csNearFull": {
     "message": "Chrome 同步空间快满了：大约还能再放 $1 个账户。"
   },
+  "lbTitle": {
+    "message": "自动备份到这台电脑"
+  },
+  "lbBody": {
+    "message": "在“下载/Sixkey”里留一份加密备份，账户一有变化就更新。卸载 Sixkey 或 Chrome 数据丢失后，它还在。"
+  },
+  "lbOk": {
+    "message": "已存到“下载/Sixkey” · $1"
+  },
+  "lbWaiting": {
+    "message": "稍后会备份到“下载/Sixkey”…"
+  },
+  "lbAsks": {
+    "message": "已暂停：浏览器设置了每次下载前询问保存位置。在浏览器的下载设置里关掉它，再点“立即备份”。"
+  },
+  "lbRefused": {
+    "message": "浏览器没能保存备份文件，会自动重试。"
+  },
+  "lbNoPassword": {
+    "message": "设置主密码后才能备份到这台电脑。"
+  },
   "csNow": {
     "message": "立即备份"
   },

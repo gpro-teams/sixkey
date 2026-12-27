@@ -95,6 +95,27 @@
   "csNearFull": {
     "message": "Chrome Sync's space is nearly full: room for about $1 more account(s)."
   },
+  "lbTitle": {
+    "message": "Automatic backup to this computer"
+  },
+  "lbBody": {
+    "message": "Keeps an encrypted copy in Downloads/Sixkey, updated whenever your accounts change. It's still there after Sixkey is removed or Chrome loses its data."
+  },
+  "lbOk": {
+    "message": "Saved to Downloads/Sixkey · $1"
+  },
+  "lbWaiting": {
+    "message": "Backing up to Downloads/Sixkey shortly…"
+  },
+  "lbAsks": {
+    "message": "Paused: the browser asks where to save each file. Turn that off in its download settings, then select “Back up now”."
+  },
+  "lbRefused": {
+    "message": "The browser couldn't save the backup file. Sixkey will try again."
+  },
+  "lbNoPassword": {
+    "message": "Set a master password to back up to this computer."
+  },
   "csNow": {
     "message": "Back up now"
   },
