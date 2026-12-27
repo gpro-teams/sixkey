@@ -115,6 +115,7 @@ const over = (style: string) =>
 export const CODE_SHAPES: Record<string, string> = {
   "separate boxes with no length": `<h2>Two-factor authentication</h2>${row(six('type="text" inputmode="numeric" autocomplete="off" aria-label="Please enter OTP character"'))}`,
   "a PIN-input component, each box in a wrapper": `<h1>Two-step verification</h1>${row(six('class="PinInput-input" type="text" inputmode="numeric" aria-label="PinInput"', (x) => `<div>${x}</div>`))}`,
+  "a PIN-input component beside another box": `<input name="nickname" placeholder="Nickname"><div><p>Verification code</p>${row(six('id="pin" type="text" inputmode="numeric"', (x) => `<div>${x}</div>`))}</div>`,
   "separate boxes, the first takes the whole code": `<p>Enter the 6-digit code</p>${row(`<input maxlength="6" autocomplete="one-time-code" style="width:40px;height:40px">${six('maxlength="1" inputmode="numeric"').replace(/<input[^>]*>/, "")}`)}`,
   "a transparent box (opacity) over drawn slots": `<h1>Verify</h1>${over("opacity:0")}`,
   "a code named a PIN": `<h1>2-Step Verification</h1><input type="tel" name="totpPin" aria-label="Enter code">`,
