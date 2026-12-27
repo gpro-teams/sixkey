@@ -46,6 +46,9 @@ export type Outcome =
   | "ask";
 export type Tab = { id?: number; url?: string; windowId?: number };
 
+/** The link with Sixkey for Mac (platform/mac-link.ts): whether it is on, and a code from the app after its Touch ID. */
+export type MacLink = { on: () => Promise<boolean>; code: (host: string) => Promise<MacFill | null> };
+
 /**
  * What the shortcut does for `tab`, or, with `entered`, what the user's entering a code box in that document does
  * (runEntered): then only the box they are in is filled. `entries` is the unlocked vault's accounts, or null while
@@ -55,14 +58,15 @@ export type Tab = { id?: number; url?: string; windowId?: number };
 export async function fillOnTab(
   tab: Tab | undefined,
   entries: () => Promise<readonly Entry[] | null>,
-  d: FillDeps & { code: GatedCode; off: () => Promise<boolean>; mac?: (host: string) => Promise<MacFill | null> },
+  d: FillDeps & { code: GatedCode; off: () => Promise<boolean>; mac?: MacLink },
   entered?: string,
 ): Promise<Outcome> {
   const host = hostOf(tab?.url);
   if (tab?.id === undefined || host === null || schemeOf(tab.url) === "no") return "blocked";
   // locked first: the unlock comes before anything else, and after it the surface offers the Fill button
   const all = await entries();
-  if (all === null && d.mac) return fillFromMacOnTab(tab.id, tab.url, host, d, d.mac);
+  if (all === null && d.mac && (await d.mac.on().catch(() => false)))
+    return fillFromMacOnTab(tab.id, tab.url, host, d, d.mac.code);
   if (all === null) return "locked";
   const mine = all.filter((e) => canFill(e) && matchTier(e, host) === "registered");
   if (mine.length === 0) return "nosite";
@@ -111,8 +115,8 @@ async function fillFromMacOnTab(
   mac: (host: string) => Promise<MacFill | null>,
 ): Promise<Outcome> {
   if (schemeOf(url) === "insecure") return "locked";
-  if (await d.off().catch(() => false)) return "ask";
-  if (!(await scriptingHeld())) return "ask";
+  // the page may not be looked at: the unlock comes first, as without the link
+  if ((await d.off().catch(() => false)) || !(await scriptingHeld())) return "locked";
   const found = await scan(tabId);
   if (found.k !== "ok") return found.k === "gated" ? "gated" : found.k === "slow" ? "slow" : "blocked";
   if (!found.frames.some((f) => f.seen.c.length > 0)) return "nobox"; // no box anywhere: the app is not asked
@@ -253,9 +257,9 @@ export async function runShortcut(
     opens: "popup" | "panel" | undefined;
     /**
      * The platform's gate for the code (platform/plugins/autofill-gate.ts gatedCode), the switch, test seams, and while
-     * locked the app's code (platform/mac-link.ts fillFromMac).
+     * locked the app's code.
      */
-    deps: FillDeps & { code: GatedCode; off: () => Promise<boolean>; mac?: (host: string) => Promise<MacFill | null> };
+    deps: FillDeps & { code: GatedCode; off: () => Promise<boolean>; mac?: MacLink };
     /** The report's few seconds (tests pass a quick one). */
     sleep?: (ms: number) => Promise<void>;
   },
