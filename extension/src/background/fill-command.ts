@@ -11,6 +11,7 @@ import {
   candidatesFor,
   canFill,
   choose,
+  enteredBox,
   fillCand,
   fits,
   scan,
@@ -20,7 +21,7 @@ import {
   type GatedCode,
 } from "../platform/autofill";
 import { bounded } from "../platform/bounded";
-import { putRequest, type ReqArea } from "../platform/fill-request";
+import { putRequest, REQ_MS, storedRequest, type ReqArea } from "../platform/fill-request";
 import { macAccount, type MacFill } from "../platform/mac-fill";
 
 /**
@@ -46,14 +47,16 @@ export type Outcome =
 export type Tab = { id?: number; url?: string; windowId?: number };
 
 /**
- * What the shortcut does for `tab`. `entries` is the unlocked vault's accounts, or null while the vault is locked (the
- * worker can open it only where its key is in the session; with "lock every time" it never can). `off`: whether autofill
- * is switched off (platform/plugins/autofill-switch.ts switchedOff).
+ * What the shortcut does for `tab`, or, with `entered`, what the user's entering a code box in that document does
+ * (runEntered): then only the box they are in is filled. `entries` is the unlocked vault's accounts, or null while
+ * the vault is locked (the worker can open it only where its key is in the session; with "lock every time" it never
+ * can). `off`: whether autofill is switched off (platform/plugins/autofill-switch.ts switchedOff).
  */
 export async function fillOnTab(
   tab: Tab | undefined,
   entries: () => Promise<readonly Entry[] | null>,
   d: FillDeps & { code: GatedCode; off: () => Promise<boolean>; mac?: (host: string) => Promise<MacFill | null> },
+  entered?: string,
 ): Promise<Outcome> {
   const host = hostOf(tab?.url);
   if (tab?.id === undefined || host === null || schemeOf(tab.url) === "no") return "blocked";
@@ -77,12 +80,13 @@ export async function fillOnTab(
   const cands = candidatesFor(entry, tab.url, found.frames);
   const usable = cands.filter((c) => fits(c, entry.digits) && !c.found.weak);
   if (usable.length === 0) return "nobox";
-  const pick = choose(cands, entry.digits);
+  const pick = entered ? enteredBox(cands, entry.digits, entered) : choose(cands, entry.digits);
   if (!pick) return "choose";
   // After the wait (and before the code is worked out) the vault is looked at again: a lock in between stops the fill, and the
   // entry (its secret) is not used once it has gone
   const r = await fillCand(tab.id, entry, pick, {
     ...d,
+    entered: entered !== undefined,
     recheck: async () => (await entries())?.find((x) => x.id === entry.id) ?? null,
   });
   if (r.k === "cancelled") return "locked";
@@ -274,6 +278,33 @@ export async function runShortcut(
       // "ask": the surface offers the Fill button, whose click asks for `scripting` (as for a choice)
       why: outcome === "ask" ? "choose" : outcome,
     }).catch(() => null);
+  await reportFill(outcome, tab, o.chrome, o.opens, o.sleep);
+  return outcome;
+}
+
+/**
+ * The user entered a code box on a site they turned on (platform/content-channel.ts, which made every check of the sender
+ * and the site). One account for the site and Sixkey unlocked: the box is filled. Locked: Sixkey opens to unlock, with the
+ * request that fills the page afterwards, as for the shortcut, and not again while that request lives: a user who closed it
+ * to type the code by hand clicks in the box again. Sixkey for Mac is not asked, so no Touch ID prompt follows a click in
+ * a page. Everything else is left to the user: the answer says whether the icon should say so ("offer").
+ */
+export async function runEntered(
+  tab: Tab & { id: number; windowId: number; url: string },
+  documentId: string,
+  o: Parameters<typeof runShortcut>[1],
+): Promise<"filled" | "locked" | "offer" | "none"> {
+  const epoch = await bounded(o.epoch()).catch(() => -1);
+  const { mac: _mac, ...deps } = o.deps;
+  const outcome = await fillOnTab(tab, o.entries, deps, documentId).catch((): Outcome => "failed");
+  if (outcome === "nosite" || outcome === "blocked") return "none";
+  if (outcome !== "filled" && outcome !== "locked") return "offer";
+  if (outcome === "locked" && epoch >= 0) {
+    const { id: tabId, windowId, url } = tab;
+    const r = await storedRequest(o.session).catch(() => null);
+    if (r && r.tabId === tabId && r.url === url && r.epoch === epoch && Date.now() - r.at < REQ_MS) return "offer";
+    await putRequest(o.session, { tabId, windowId, url, epoch, why: "locked" }).catch(() => null);
+  }
   await reportFill(outcome, tab, o.chrome, o.opens, o.sleep);
   return outcome;
 }

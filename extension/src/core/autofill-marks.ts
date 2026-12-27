@@ -1,4 +1,4 @@
-// The autofill list across computers: each account carries the sites with code suggestions turned on for it on some
+// The autofill list across computers: each account carries the sites with automatic filling turned on for it on some
 // computer (Entry.autofill, in the vault, so the backup in Chrome sync carries it, encrypted). A computer's own list
 // and Chrome's grant stay its own (platform/autofill-sites.ts): a site marked here that is not on this computer's list
 // is only offered (Settings › Autofill), and turned on by a click there. Pure.

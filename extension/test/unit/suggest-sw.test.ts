@@ -61,7 +61,7 @@ describe("the worker's wiring of the in-page suggestion", () => {
     expect(w.icon).not.toContainEqual(["openPopup"]);
   });
 
-  it("gate closed: cand keeps no channel open and gets no answer; open is no message (no R, no popup)", async () => {
+  it("gate closed: cand keeps no channel open and gets no answer, and locked, opens Sixkey to unlock; open is no message", async () => {
     const w = await loadWorker({ seedLocal: list("github.com"), grants: ["https://github.com/*"], chrome: front });
     await wait();
     const replies: unknown[] = [];
@@ -69,7 +69,10 @@ describe("the worker's wiring of the in-page suggestion", () => {
     expect(kept.every((x) => x !== true)).toBe(true);
     await wait();
     expect(replies).toEqual([]);
-    expect(w.tabBadges.get(7)).toMatchObject({ text: "1" }); // the content script's badge, as before
+    expect(w.session.data.get(FILL_REQ_KEY)).toMatchObject({ v: 1, tabId: 7, why: "locked" });
+    expect(w.icon.filter((x) => (x as unknown[])[0] === "openPopup")).toHaveLength(1);
+    w.session.data.delete(FILL_REQ_KEY);
+    w.icon.length = 0;
     w.send({ type: "sk-af-open" }, sender());
     await wait();
     expect(w.session.data.has(FILL_REQ_KEY)).toBe(false);

@@ -1,7 +1,7 @@
 // TOTP autofill: the content script's channel and its registration, over stand-ins:
 //   - the content script's own logic (src/inject/suggest-core.ts): only a trusted event on a code-ready <input> is a reason
 //     to look; a page's focus() or its own synthetic events never are; the box must be the one the finder names, with a
-//     score of 60, not weak, room for 6 or 8 digits; one look per 2 s; one message per page address;
+//     score of 60, not weak, room for 6 or 8 digits; one look per 2 s for the same box;
 //   - who sent a message (sender-policy.ts contentSender): from the browser's fields only, each refused in turn;
 //   - the worker's end (platform/content-channel.ts): only the message's type is read (a claimed origin, URL or tab is
 //     ignored, and so are unknown fields); 10 a minute per tab; the gate; both hosts on the list and granted; the badge;
@@ -79,7 +79,7 @@ describe("the content script: when it looks, and when it tells the worker", () =
     expect([roomy({ k: 1, n: 6 }), roomy({ k: 1, n: 7 }), roomy({ k: 0, n: 7 })]).toEqual([true, false, true]);
   });
 
-  it("one look per 2 s, one message per page address (its hash aside), none for a page's own event", () => {
+  it("each time the user enters the box, one look per 2 s for the same box; none for a page's own event", () => {
     const el = input();
     const { f, looks } = finder({ box: el });
     let sent = 0;
@@ -89,25 +89,18 @@ describe("the content script: when it looks, and when it tells the worker", () =
       () => void sent++,
       () => t,
     );
-    on({ isTrusted: false, target: el }, "https://a.example/login");
+    on({ isTrusted: false, target: el });
     expect([looks(), sent]).toEqual([0, 0]);
-    on({ isTrusted: true, target: el }, "https://a.example/login");
+    on({ isTrusted: true, target: el });
+    on({ isTrusted: true, target: el });
     expect([looks(), sent]).toEqual([1, 1]);
-    t += 5000;
-    on({ isTrusted: true, target: el }, "https://a.example/login#step2");
-    expect([looks(), sent]).toEqual([1, 1]); // the same page
-    on({ isTrusted: true, target: el }, "https://a.example/next");
-    expect([looks(), sent]).toEqual([2, 2]); // a single-page app's next address
-    on({ isTrusted: true, target: el }, "https://a.example/again");
-    expect([looks(), sent]).toEqual([2, 2]); // within 2 s of the last look: no look
     t += 2000;
-    // a box that does not qualify: looked at, nothing sent, and no second look within 2 s
-    const other = input();
-    on({ isTrusted: true, target: other }, "https://a.example/third");
-    on({ isTrusted: true, target: other }, "https://a.example/third");
-    expect([looks(), sent]).toEqual([3, 2]);
+    on({ isTrusted: true, target: el });
+    expect([looks(), sent]).toEqual([2, 2]); // entered again: the page emptied the box, say
+    // straight from another box, which does not qualify, into the code box: both looked at
     t += 2000;
-    on({ isTrusted: true, target: el }, "https://a.example/third");
+    on({ isTrusted: true, target: input() });
+    on({ isTrusted: true, target: el });
     expect([looks(), sent]).toEqual([4, 3]);
     // no finder in this world (it was not installed): nothing
     const none = watcher(
@@ -115,7 +108,7 @@ describe("the content script: when it looks, and when it tells the worker", () =
       () => void sent++,
       () => t,
     );
-    none({ isTrusted: true, target: el }, "https://a.example/x");
+    none({ isTrusted: true, target: el });
     expect(sent).toBe(3);
   });
 });
@@ -198,7 +191,15 @@ describe("contentSender: who sent a content script's message, from the browser's
 
 // ---- the worker's end -----------------------------------------------------------------------------------------------
 
-function channel(o: { sites?: string[]; granted?: string[]; gate?: boolean; off?: boolean | "throws" } = {}) {
+function channel(
+  o: {
+    sites?: string[];
+    granted?: string[];
+    gate?: boolean;
+    off?: boolean | "throws";
+    entered?: Parameters<typeof createContentChannel>[0]["entered"];
+  } = {},
+) {
   const st = {
     sites: o.sites ?? ["login.example.com"],
     granted: new Set(o.granted ?? ["login.example.com"]),
@@ -221,18 +222,47 @@ function channel(o: { sites?: string[]; granted?: string[]; gate?: boolean; off?
     sites: async () => (reads.push("sites"), st.sites),
     granted: async (h) => (asked.push(h), st.granted.has(h)),
     badge: async (tabId) => void badges.push(tabId),
+    entered: o.entered,
     now: () => t,
   });
   return { on, st, badges, asked, reads, tick: (ms: number) => void (t += ms) };
 }
 const cand = { type: "sk-af-cand" };
 
-describe("the worker's end: the badge, and nothing else", () => {
+describe("the worker's end: the checks, then the box the user entered or the badge", () => {
   it("a message from a site the user turned on, granted: the tab's badge", async () => {
     const c = channel();
     expect(await c.on(cand, good())).toBe("badge");
     expect(c.badges).toEqual([7]);
     expect(c.asked).toEqual(["login.example.com"]);
+  });
+
+  it("the box filled, or Sixkey opened to unlock, or no account: no badge; left to the user, or failed: the badge", async () => {
+    for (const [answer, out, badges] of [
+      ["filled", "filled", []],
+      ["locked", "locked", []],
+      ["none", "none", []],
+      ["offer", "badge", [7]],
+      ["throws", "badge", [7]],
+    ] as const) {
+      const at: unknown[] = [];
+      const c = channel({
+        entered: async (x) => {
+          at.push(x);
+          if (answer === "throws") throw new Error("no vault");
+          return answer;
+        },
+      });
+      expect(await c.on(cand, good()), answer).toBe(out);
+      expect(c.badges, answer).toEqual(badges);
+      const { tab, documentId } = good();
+      expect(at).toEqual([{ tabId: tab.id, windowId: tab.windowId, url: tab.url, documentId }]);
+      // a site that does not count never gets that far
+      expect(await c.on(cand, { ...good(), origin: "https://evil.example", url: "https://evil.example/" })).toBe(
+        "not-on",
+      );
+      expect(at).toHaveLength(1);
+    }
   });
 
   it("unknown fields are ignored: a message with more in it works as the bare one", async () => {

@@ -121,7 +121,7 @@ const SETTINGS_VIEWS = {
 };
 // TOTP autofill:
 //   - the finder, inject/otp.js, gzipped: mostly its word lists, which a budget too tight would thin out. It runs in
-//     the page, at a look and on the sites with code suggestions on; the popup never loads it;
+//     the page, at a look and on the sites with automatic filling on; the popup never loads it;
 //   - the Fill button's text, catalogs/autofill-<lang>.json (scripts/messages.py), gzipped, the larger language: a lazy chunk
 //     of its own (assets/autofill-locale-<lang>-*.js), never in the popup's counted bundle, never loaded by the settings page.
 const ENGINE_BUDGET_GZ = 9 * 1024;
@@ -1548,9 +1548,10 @@ if (testBuild) {
   }
   // The three chrome.scripting calls, as built: the finder is installed with `files` and asked with a function and
   // exactly one argument (the site rule's hint, or null), both in all frames; the fill goes to one document by its ID,
-  // with exactly five arguments (the code, the page's origin, the one registered domain, the top page's origin, the
-  // box's token), in no frame list and never in the page's own world. A call is told by its target: the install has
-  // `files`, the fill `documentIds`, the look neither. The calls are in the worker and the Fill chunk alone.
+  // with exactly six arguments (the code, the page's origin, the one registered domain, the top page's origin, the
+  // box's token, and whether the user's entering the box asked for it), in no frame list and never in the page's own
+  // world. A call is told by its target: the install has `files`, the fill `documentIds`, the look neither. The calls
+  // are in the worker and the Fill chunk alone.
   {
     const balanced = (text, from) => {
       let depth = 0;
@@ -1626,10 +1627,10 @@ if (testBuild) {
           if (
             !/documentIds\s*:\s*\[[^\],]+\]/.test(c) ||
             /allFrames|frameIds|\bfiles\s*:|tabs\./.test(c) ||
-            argsOf(c) !== 5
+            argsOf(c) !== 6
           )
             fail(
-              `${f.rel}: the fill call must target one documentId and pass exactly five arguments: ${c.slice(0, 160)}`,
+              `${f.rel}: the fill call must target one documentId and pass exactly six arguments: ${c.slice(0, 160)}`,
             );
         } else {
           look++;

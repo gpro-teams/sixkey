@@ -258,7 +258,7 @@ export function Main({
         (m) => (
           m.connect(
             () => rt.service.grantKeys(),
-            // a site with code suggestions, marked on its account once (core/autofill-marks.ts): no write if it is
+            // a site with automatic filling, marked on its account once (core/autofill-marks.ts): no write if it is
             (id, host) => {
               const e = entriesRef.current.find((x) => x.id === id); // as they are now, not as at this effect
               if (e && !e.autofill?.includes(host))

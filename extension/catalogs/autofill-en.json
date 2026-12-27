@@ -105,10 +105,10 @@
     "message": "Not filled: no account is registered for $1."
   },
   "afSiteAsk": {
-    "message": "Suggest codes automatically on $1?"
+    "message": "Fill codes automatically on $1?"
   },
   "afSiteBody": {
-    "message": "When you click or type in this site's verification-code box, Sixkey's toolbar icon shows 1: press the Fill shortcut to fill your code. It looks only for that box, and it sends nothing anywhere. The first time, Chrome asks you to let Sixkey \"read and change your data on $1\". Only on secure (https) pages. You can turn this off at any time in Settings › Security › Autofill. Chrome keeps the list of sites you turn on in its own settings."
+    "message": "Next time, click the code box and Sixkey fills it. The first time, Chrome asks whether Sixkey may \"read and change your data on $1\"."
   },
   "afSiteYes": {
     "message": "Turn on for $1"
@@ -117,7 +117,7 @@
     "message": "Not now"
   },
   "afSiteOn": {
-    "message": "Code suggestions are on for $1."
+    "message": "Codes now fill automatically on $1."
   },
   "afAppend": {
     "message": "This site wants the code typed right after your password, in the same box."

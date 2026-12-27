@@ -62,13 +62,13 @@ export async function scriptingHeld(): Promise<boolean> {
   }
 }
 
-type Engine = { inspect(hint: unknown): unknown; fill(...a: string[]): Promise<unknown> };
+type Engine = { inspect(hint: unknown): unknown; fill(...a: (string | boolean)[]): Promise<unknown> };
 // The two functions below are serialised into the page by executeScript: they must not use anything of this module. The
 // look hands its one argument on as it is: a look with an argument (a hint, or null) is a Fill path's, and the finder
 // tells it from the content script's look, which has none (inject/otp.ts inspect).
 const inspectStub = (hint: unknown) => (globalThis as unknown as { __skOtp?: Engine }).__skOtp?.inspect(hint);
-const fillStub = (code: string, origin: string, domain: string, top: string, token: string) =>
-  (globalThis as unknown as { __skOtp?: Engine }).__skOtp?.fill(code, origin, domain, top, token) ?? {
+const fillStub = (code: string, origin: string, domain: string, top: string, token: string, entered: boolean) =>
+  (globalThis as unknown as { __skOtp?: Engine }).__skOtp?.fill(code, origin, domain, top, token, entered) ?? {
     ok: false,
     r: "gone",
   };
@@ -90,7 +90,9 @@ export function readInspected(raw: unknown): Inspected | null {
       return null;
     if (typeof f.sent !== "boolean" || typeof f.weak !== "boolean" || !str(f.lab, 32)) return null;
     if (f.r !== undefined && f.r !== 1) return null; // 1: a site rule named the box; absent: the heuristics'
-    c.push({ t: f.t, k: f.k, n: f.n, s: f.s, sent: f.sent, weak: f.weak, lab: f.lab, ...(f.r ? { r: f.r } : {}) });
+    if (f.f !== undefined && f.f !== 1) return null; // 1: the box has the focus
+    const { t, k, n, s, sent, weak, lab } = f as Found;
+    c.push({ t, k, n, s, sent, weak, lab, ...(f.f ? { f: f.f } : {}), ...(f.r ? { r: f.r } : {}) });
   }
   return { o: r.o, a: r.a, top: r.top, c, x: r.x, z: r.z };
 }
@@ -209,6 +211,23 @@ export function choose(cands: readonly Cand[], digits: number): Cand | null {
   return first && (!second || first.found.s - second.found.s >= LEAD) ? first : null;
 }
 
+/** The least score of a box that is filled because the user entered it, with no click in Sixkey (inject/suggest-core.ts). */
+const ENTERED_SCORE = 60;
+/**
+ * The box the user has just entered, in the document they entered it in, if it is one to fill without asking: it has the
+ * focus, it is clearly a code box that fits the account, and nothing says its code comes by SMS or e-mail.
+ */
+export const enteredBox = (cands: readonly Cand[], digits: number, documentId: string): Cand | null =>
+  cands.find(
+    (c) =>
+      c.documentId === documentId &&
+      c.found.f === 1 &&
+      c.found.s >= ENTERED_SCORE &&
+      !c.found.weak &&
+      !c.found.sent &&
+      fits(c, digits),
+  ) ?? null;
+
 /**
  * Milliseconds to wait before filling, so that the code filled has at least `minLeft` seconds left (MIN_LEFT_S, or a site
  * rule's), and never more than half its period; 0: now.
@@ -258,6 +277,8 @@ export type FillDeps = {
    * to ask is a no.
    */
   front?: (tabId: number) => Promise<boolean>;
+  /** The fill follows the user's entering the box: only into an empty box that still has the focus (inject/otp.ts fill). */
+  entered?: boolean;
 };
 
 /**
@@ -325,7 +346,7 @@ export async function fillCand(
       chrome.scripting.executeScript({
         target: { tabId, documentIds: [cand.documentId] },
         func: fillStub,
-        args: [code, cand.origin, cand.domain, cand.top, cand.found.t],
+        args: [code, cand.origin, cand.domain, cand.top, cand.found.t, d.entered === true],
       }),
     );
     if (res === null) return { k: "failed", r: "slow" };

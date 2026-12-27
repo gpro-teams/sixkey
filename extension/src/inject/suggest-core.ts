@@ -2,14 +2,14 @@
 // global of its own; the unit tests import this module). What makes a user event a reason to look, and what makes a
 // look a reason to tell the worker.
 export type Seen = {
-  c: { t: string; k: 0 | 1; n: number; s: number; weak: boolean }[];
+  c: { t: string; k: 0 | 1; n: number; s: number; sent?: boolean; weak: boolean }[];
   z: 0 | 1;
 };
 export type Finder = { inspect(): Seen | null; of(el: unknown): string | null };
 
 /** The least score the finder must give the box the user is in (its own threshold is 40). */
 const MIN_SCORE = 60;
-/** How often this document may be looked at, at most. */
+/** How often the document may be looked at for the same box, at most. */
 const LOOK_MS = 2000;
 
 /** Whether a box the finder found has room for a 6- or 8-digit code: a group of 6 or 8 boxes, or a box taking 6 or more. */
@@ -29,32 +29,29 @@ export function boxOf(e: {
   return r.width > 0 && r.height > 0 ? el : null;
 }
 
-/** Whether the finder's look names `el` as a code box worth telling the worker about. */
+/** Whether the finder's look names `el` as a code box to tell the worker about: not one for a code sent by SMS or e-mail. */
 export function qualifies(finder: Finder, el: HTMLInputElement): boolean {
   const seen = finder.inspect();
   if (!seen || seen.z) return false;
   const t = finder.of(el);
-  return t !== null && seen.c.some((f) => f.t === t && f.s >= MIN_SCORE && !f.weak && roomy(f));
+  return t !== null && seen.c.some((f) => f.t === t && f.s >= MIN_SCORE && !f.weak && !f.sent && roomy(f));
 }
 
-/** The listener's state, per document: when it last looked, and the address it sent for. */
+/** The listener's state, per document: the box it last looked at, and when. */
 export function watcher(
   finder: () => Finder | undefined,
   send: () => void,
   now: () => number = () => performance.now(),
 ) {
   let looked = -Infinity;
-  let sentFor: string | null = null;
-  return (e: Parameters<typeof boxOf>[0], href: string): void => {
+  let last: HTMLInputElement | null = null;
+  return (e: Parameters<typeof boxOf>[0]): void => {
     const el = boxOf(e);
     if (!el) return;
-    const page = href.split("#")[0]!;
-    if (sentFor === page) return; // once per page address
     const f = finder();
-    if (!f || now() - looked < LOOK_MS) return;
+    if (!f || (el === last && now() - looked < LOOK_MS)) return;
     looked = now();
-    if (!qualifies(f, el)) return;
-    sentFor = page;
-    send();
+    last = el;
+    if (qualifies(f, el)) send();
   };
 }

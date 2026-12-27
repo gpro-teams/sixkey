@@ -5,7 +5,7 @@
 import "fake-indexeddb/auto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Found } from "../../src/inject/otp";
-import { fillOnTab, reportFill, type FillChrome, type Outcome } from "../../src/background/fill-command";
+import { fillOnTab, runEntered, reportFill, type FillChrome, type Outcome } from "../../src/background/fill-command";
 import type { Entry } from "../../src/core/vault/model";
 import { legacyDeviceGeneration } from "../helpers/vaults";
 import { loadWorker, unload, wait } from "../helpers/sw-world";
@@ -190,6 +190,7 @@ describe("fillOnTab: what the shortcut does", () => {
       "example.com",
       "https://example.com",
       "0123456789abcdef",
+      false, // the shortcut: not a box the user entered
     ]);
   });
   it("a locked vault is handed to the popup, and nothing is injected", async () => {
@@ -423,6 +424,90 @@ describe("fillOnTab: what the shortcut does", () => {
   });
 });
 
+describe("runEntered: the user entered a code box on a site they turned on", () => {
+  const run = async (o: {
+    frames?: unknown[];
+    entries?: () => Promise<readonly Entry[] | null>;
+    session?: Map<string, unknown>;
+    opens?: "panel";
+  }) => {
+    const p = page(o.frames ?? topFrame([found({ f: 1 })]));
+    const session = o.session ?? new Map<string, unknown>();
+    const log: unknown[] = [];
+    vi.stubGlobal("chrome", {
+      windows: frontWindows,
+      tabs: { get: frontTab },
+      storage: openStorage(),
+      scripting: { executeScript: p.executeScript },
+    });
+    const out = await runEntered(TAB, "doc0", {
+      epoch: async () => 4,
+      entries: o.entries ?? vault(entry()),
+      session: {
+        get: async (k: string) => ({ [k]: session.get(k) }),
+        set: async (x: object) => void Object.entries(x).forEach(([k, v]) => session.set(k, v)),
+      } as never,
+      chrome: {
+        action: {
+          setBadgeText: async (b: { text: string | null }) => void log.push(b.text),
+          setBadgeBackgroundColor: async () => undefined,
+          setTitle: async () => undefined,
+          getTitle: async () => "Sixkey",
+          openPopup: async () => void log.push("popup"),
+        },
+        sidePanel: {
+          open: async () => {
+            log.push("panel");
+            throw new Error("may only be called in response to a user gesture");
+          },
+        },
+        i18n: { getMessage: () => "" },
+      },
+      opens: o.opens ?? "popup",
+      deps: {
+        code: async () => ({ code: "123456" }),
+        now: () => 31_000,
+        off: NOT_OFF,
+        mac: async () => (log.push("mac"), null),
+      },
+      sleep: async () => undefined,
+    });
+    return { out, log, session, fills: fillCalls(p.calls).map((c) => c.args!.at(-1)) };
+  };
+
+  it("one account, the box they are in: filled, and the page is told to take it only empty and in focus", async () => {
+    expect(await run({})).toMatchObject({ out: "filled", log: ["OK", null], fills: [true] });
+  });
+  it("anything less than that is left to the user, with nothing filled", async () => {
+    const left: [string, Parameters<typeof run>[0], string][] = [
+      ["a box without the focus", { frames: topFrame([found()]) }, "offer"],
+      ["a code sent by SMS", { frames: topFrame([found({ f: 1, sent: true })]) }, "offer"],
+      ["a box the finder is not sure of", { frames: topFrame([found({ f: 1, s: 59 })]) }, "offer"],
+      ["a box too short for the code", { frames: topFrame([found({ f: 1, n: 4 })]) }, "offer"],
+      ["another document", { frames: [{ ...topFrame([found({ f: 1 })])[0]!, documentId: "doc9" }] }, "offer"],
+      ["two accounts", { entries: vault(entry(), entry({ id: "b" })) }, "offer"],
+      ["no account", { entries: vault(entry({ domains: ["other.org"] })) }, "none"],
+    ];
+    for (const [what, o, out] of left) expect(await run(o), what).toMatchObject({ out, log: [], fills: [] });
+  });
+  it("locked: the request, then the popup to unlock, once while the request lives; Sixkey for Mac is not asked", async () => {
+    const entries = async () => null;
+    const r = await run({ entries });
+    expect(r).toMatchObject({ out: "locked", log: ["popup", "!", null], fills: [] });
+    const req = r.session.get("sk_fill_req") as { at: number };
+    expect(req).toMatchObject({ tabId: 7, url: TAB.url, epoch: 4, why: "locked" });
+    // closed without an unlock, and the box clicked again, to type in it
+    expect(await run({ entries, session: r.session })).toMatchObject({ out: "offer", log: [] });
+    req.at -= 60_000;
+    expect(await run({ entries, session: r.session })).toMatchObject({ out: "locked", log: ["popup", "!", null] });
+  });
+  it("locked, with the side panel, which only the user's own action on Sixkey may open: the request and the mark on the icon", async () => {
+    const r = await run({ entries: async () => null, opens: "panel" });
+    expect(r).toMatchObject({ out: "locked", log: ["panel", "!", null] });
+    expect(r.session.has("sk_fill_req")).toBe(true);
+  });
+});
+
 describe("reportFill: the toolbar icon says what happened, then goes back", () => {
   function chromeFake(opts: { openPopup?: "ok" | "throws" | "missing"; panel?: boolean } = {}) {
     const log: string[] = [];
@@ -579,6 +664,7 @@ describe("the service worker: the `fill` command", () => {
       "example.com",
       "https://example.com",
       "0123456789abcdef",
+      false, // the shortcut: not a box the user entered
     ]);
     expect(badge).toContain("7:OK");
   });

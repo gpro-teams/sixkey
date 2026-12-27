@@ -20,9 +20,9 @@ network request of its own.
   password), and Touch ID or Windows Hello through a passkey with the WebAuthn PRF extension.
 - Your PIN or master password again before every export, and a local record of wrong tries and of exports.
 - Fill: a Fill button and a `Fill code` shortcut type the current code into the page's code box, for an account
-  registered for that site, on your click only. On sites you turn on one at a time, the toolbar icon shows when a code
-  can be filled, and the shortcut pressed while Sixkey is locked fills the code once you unlock. Every build carries the
-  site rules' bundle, which Fill reads.
+  registered for that site, on your click only. On sites you turn on one at a time, a click in the code box is enough.
+  While Sixkey is locked, either asks you to unlock and then fills. Every build carries the site rules' bundle, which
+  Fill reads.
 - Backup in Chrome sync: an encrypted copy of the vault in the browser's own sync storage, written about 30 seconds after
   each change (also while Sixkey is locked), which Chrome's sync carries to your other computers signed in to the same
   Google account. A new computer restores it with the master password or the recovery key. Its status is always shown.

@@ -66,10 +66,10 @@
     "message": "在这台电脑开启"
   },
   "afsLead": {
-    "message": "你开启了验证码提示的网站。在这些网站上，Chrome 允许 Sixkey 读取和更改网页；Sixkey 只查找验证码输入框，不向任何地方发送数据。仅限安全（https）网页。"
+    "message": "在这些网站上，点一下验证码框，Sixkey 就会填好。"
   },
   "afsNone": {
-    "message": "还没有网站。在 https 网站上填写验证码后，Sixkey 会提示你为该网站开启。"
+    "message": "还没有网站。在网站上填入一次验证码后，Sixkey 会问你要不要在那里自动填。"
   },
   "afsOff": {
     "message": "已在 Chrome 中关闭"
@@ -84,7 +84,7 @@
     "message": "Chrome 会把这些网站的列表以未加密的形式保存在它自己的设置中。移除时也会交还 Chrome 对该网站的访问权限；Chrome 会记得你曾经允许过，所以再次开启时不会再询问。"
   },
   "afsOld": {
-    "message": "验证码提示需要 Chrome 140 或更高版本。"
+    "message": "自动填入需要 Chrome 140 或更高版本。"
   },
   "macLinkTitle": {
     "message": "Sixkey for Mac"

@@ -199,7 +199,7 @@ export function restoreEntry(v: Vault, id: string, clock: Clock): Vault {
 export function purgeEntry(v: Vault, id: string, clock: Clock): Vault {
   const e = get(v, id);
   const h = stampAfter(clock, e);
-  // (a note and the sites turned on for code suggestions are the account's details too: erased with them)
+  // (a note and the sites turned on for automatic filling are the account's details too: erased with them)
   const cleared = strip({
     ...e,
     issuer: "",

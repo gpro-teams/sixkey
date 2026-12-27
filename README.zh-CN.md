@@ -32,8 +32,8 @@ Sixkey 是一个 Chrome 两步验证器：一个 Manifest V3 扩展，把 TOTP �
 - 库由一把密钥加密，这把密钥受主密码和恢复密钥保护。两者都丢失时，任何人都无法恢复数据，这是有意的设计。主密码由你自己设；
   随机生成的恢复密钥留到忘了主密码的那天用。
 - 平时用 4 到 8 位的 PIN 解锁（浏览器重启后也能用），也可以用 Touch ID 或 Windows Hello。
-- 点"填写"或按填写快捷键，把当前验证码填进网页的验证码框，只对登记了这个网站的账户。在你逐个开启的网站上，工具栏图标还会
-  提示这里可以填写。它从不替你提交表单。
+- 点"填写"或按填写快捷键，把当前验证码填进网页的验证码框，只对登记了这个网站的账户。在你逐个开启的网站上，点一下
+  验证码框就会填好。它从不替你提交表单。
 - 自动备份到浏览器自带的同步存储：每次改动约 30 秒后，把保险库的加密副本写进去（Sixkey 锁着时也会写），
   Chrome 同步会把它带到登录同一 Google 账户的其他电脑；新电脑上用主密码或恢复密钥恢复。
   在只有你自己用的浏览器配置文件里，新保险库在首次运行最后一步默认勾选开启；已有的保险库点一下就能开启；备份状态一直看得见。
@@ -50,16 +50,16 @@ Sixkey 是一个 Chrome 两步验证器：一个 Manifest V3 扩展，把 TOTP �
 
 ## 承诺，以及每条承诺由什么来保证
 
-| 承诺                                                                                                                                                             | 在哪里强制或检查                                                                                                                                                                  |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 商店版不为备份发送网络请求：加密副本放在 `chrome.storage.sync`，由 Chrome 自己的同步带走；只有 service worker 写它，而且要等浏览器把它对网页脚本关上之后才写。   | `extension/manifest.base.json`；`extension/src/platform/csb-area.ts`；`extension/test/unit/source-rules.test.ts`；`extension/test/e2e/csb-probe.spec.ts`                          |
-| 核心只在开启同步并接受 Chrome 权限提示后，才从 service worker 访问同步 API。                                                                                     | 核心清单 CSP、`extension/src/platform/api-permission.ts`、`check-dist.mjs`、`extension/test/regression/network.spec.ts`                                                           |
-| 安装时没有 host 权限，没有在清单里声明的内容脚本，没有远程代码，没有 `nativeMessaging`。只在你开启了验证码提示的网站上运行自己的小脚本，且要等你亲自点进输入框。 | `extension/manifest.base.json`；清单与预期不符、含内联脚本或远程资源时，`check-dist.mjs` 让构建失败                                                                               |
-| 只响应自己的页面。它在你开启的网站上运行的脚本只能发一条消息，而且得不到任何回答；其他扩展和网页都无法联系它。                                                   | `extension/src/platform/sender-policy.ts` 检查每条消息的发送方；`extension/src/platform/content-channel.ts`；清单没有 `externally_connectable`；`check-dist.mjs` 拒绝监听外部消息 |
-| 所有密码学操作都来自浏览器的 WebCrypto，不用第三方密码库。                                                                                                       | `extension/package.json`（没有密码学依赖）；[docs/security/local-vault.md](docs/security/local-vault.md) 的 Cryptography 一节                                                     |
-| 没有统计、跟踪或崩溃上报。                                                                                                                                       | 没有网络路径（见上）；服务器日志字段是白名单（`api/server/sixkey_server/applog.py`）                                                                                              |
-| 同步（尚未发布）：服务器看不到你的密钥、库密钥、主密码或恢复密钥。                                                                                               | 端到端加密的设计：[docs/SYNC-DESIGN.md](docs/SYNC-DESIGN.md) §1.2（攻击者 A1）与 §2；`contract/vectors/` 里的已知答案向量                                                         |
-| 本机功能永远不会被锁在付费托管服务后面。                                                                                                                         | 项目承诺，不是代码：[GOVERNANCE.md](GOVERNANCE.md)（英文）                                                                                                                        |
+| 承诺                                                                                                                                                           | 在哪里强制或检查                                                                                                                                                                  |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 商店版不为备份发送网络请求：加密副本放在 `chrome.storage.sync`，由 Chrome 自己的同步带走；只有 service worker 写它，而且要等浏览器把它对网页脚本关上之后才写。 | `extension/manifest.base.json`；`extension/src/platform/csb-area.ts`；`extension/test/unit/source-rules.test.ts`；`extension/test/e2e/csb-probe.spec.ts`                          |
+| 核心只在开启同步并接受 Chrome 权限提示后，才从 service worker 访问同步 API。                                                                                   | 核心清单 CSP、`extension/src/platform/api-permission.ts`、`check-dist.mjs`、`extension/test/regression/network.spec.ts`                                                           |
+| 安装时没有 host 权限，没有在清单里声明的内容脚本，没有远程代码，没有 `nativeMessaging`。只在你开启了自动填入的网站上运行自己的小脚本，且要等你亲自点进输入框。 | `extension/manifest.base.json`；清单与预期不符、含内联脚本或远程资源时，`check-dist.mjs` 让构建失败                                                                               |
+| 只响应自己的页面。它在你开启的网站上运行的脚本只能发一条消息，而且得不到任何回答；其他扩展和网页都无法联系它。                                                 | `extension/src/platform/sender-policy.ts` 检查每条消息的发送方；`extension/src/platform/content-channel.ts`；清单没有 `externally_connectable`；`check-dist.mjs` 拒绝监听外部消息 |
+| 所有密码学操作都来自浏览器的 WebCrypto，不用第三方密码库。                                                                                                     | `extension/package.json`（没有密码学依赖）；[docs/security/local-vault.md](docs/security/local-vault.md) 的 Cryptography 一节                                                     |
+| 没有统计、跟踪或崩溃上报。                                                                                                                                     | 没有网络路径（见上）；服务器日志字段是白名单（`api/server/sixkey_server/applog.py`）                                                                                              |
+| 同步（尚未发布）：服务器看不到你的密钥、库密钥、主密码或恢复密钥。                                                                                             | 端到端加密的设计：[docs/SYNC-DESIGN.md](docs/SYNC-DESIGN.md) §1.2（攻击者 A1）与 §2；`contract/vectors/` 里的已知答案向量                                                         |
+| 本机功能永远不会被锁在付费托管服务后面。                                                                                                                       | 项目承诺，不是代码：[GOVERNANCE.md](GOVERNANCE.md)（英文）                                                                                                                        |
 
 每一条的局限都如实写明：见 [docs/security/local-vault.md](docs/security/local-vault.md) 的 "Limits you should know
 about" 与 "Known gaps"，以及同步威胁模型（SYNC-DESIGN §1.2）的残余风险一栏。

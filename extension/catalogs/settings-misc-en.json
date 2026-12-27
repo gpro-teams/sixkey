@@ -66,10 +66,10 @@
     "message": "Turn on here"
   },
   "afsLead": {
-    "message": "Sites where you turned on code suggestions. On each, Chrome lets Sixkey read and change the site's pages; Sixkey looks only for the verification-code box and sends nothing anywhere. Secure (https) pages only."
+    "message": "Sites where Sixkey fills your code when you click the code box."
   },
   "afsNone": {
-    "message": "No sites yet. After a fill on an https site, Sixkey offers to turn it on there."
+    "message": "No sites yet. After you fill a code on a site, Sixkey offers to do it automatically there."
   },
   "afsOff": {
     "message": "Turned off in Chrome"
@@ -84,7 +84,7 @@
     "message": "Chrome keeps this list of sites in its own settings, unencrypted. Remove also gives back Chrome's access to that site; Chrome remembers that you allowed it once, so turning it on again does not ask again."
   },
   "afsOld": {
-    "message": "Code suggestions need Chrome 140 or later."
+    "message": "Automatic filling needs Chrome 140 or later."
   },
   "macLinkTitle": {
     "message": "Sixkey for Mac"

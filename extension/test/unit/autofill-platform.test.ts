@@ -469,7 +469,14 @@ describe("fillCand: one code, to one document, with nothing else", () => {
     const c = calls[0]!;
     expect(c.target).toEqual({ tabId: 12, documentIds: ["DOC-4"] });
     expect(Object.keys(c.target).sort()).toEqual(["documentIds", "tabId"]); // no allFrames, no frameIds
-    expect(c.args).toEqual(["654321", "https://example.com", "example.com", "https://example.com", "feedfacefeedface"]);
+    expect(c.args).toEqual([
+      "654321",
+      "https://example.com",
+      "example.com",
+      "https://example.com",
+      "feedfacefeedface",
+      false,
+    ]);
     expect(c.files).toBeUndefined();
     // the account itself (its name, secret, other domains) is nowhere in the call
     expect(JSON.stringify(c.args)).not.toMatch(new RegExp(`${SECRET}|alice|Example`));

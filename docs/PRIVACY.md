@@ -11,7 +11,7 @@ Everything is stored on your computer, in this browser profile, in the extension
 
 - **your accounts**, encrypted: each account's name, account name, secret key and code settings, the group you put it in, the
   note you may write to tell it from an account of the same name, the sites you registered for it ("Remember this site",
-  the Sites field, or "Show first on …" when adding), the sites you turned on for code suggestions with it on any of your
+  the Sites field, or "Show first on …" when adding), the sites you turned on for automatic filling with it on any of your
   computers (below), when it was added, and stamps that order edits (with a random ID for this install). With them: the keys that open them, locked by
   your master password and by your recovery key; up to 10 recent and 7 daily encrypted copies; and a second encrypted
   copy, with up to 7 daily ones, in this profile's IndexedDB;
@@ -80,7 +80,7 @@ For reviewers, the keys: in `chrome.storage.local` `sk_active`, `sk_slot_a`, `sk
 `sk_diag`, `sk_pin` and `sk_pin_restart` (the PIN's set-up and its record, only if you set a PIN), `sk_prf` (only if
 you added Touch ID or Windows Hello),
 `sk_opener` (only if the toolbar icon opens the side panel),
-`sk_af_sites` (only if you turned on code suggestions for a site: those sites' names), `sk_plugins` (only if you
+`sk_af_sites` (only if you turned on automatic filling for a site: those sites' names), `sk_plugins` (only if you
 turned autofill off or on again: that choice), `sk_csb_cfg` and `sk_csb_state` (only if you
 turned the backup in Chrome sync on or off, or this browser refused to protect its storage); in `chrome.storage.sync`
 `bk1.<id>` and `bk1.<id>.<n>` (the backup in Chrome sync: each computer's copy, its index and its pieces);
@@ -203,16 +203,16 @@ Chrome, on this computer only, and nothing goes over the network.
 - No network requests unless you turn something on. The backup in Chrome sync makes none of Sixkey's: Chrome's sync
   carries it. Sixkey has no sync through a server of its own: its worker has no sync engine or network transport and
   names no sync server. This version's network policy allows no connection at all (`connect-src 'none'`, for its pages
-  and its worker), and it has no host permission for a server either. A site permission for code suggestions gives
+  and its worker), and it has no host permission for a server either. A site permission for automatic filling gives
   access to that site's pages, not a new network destination. Sixkey cannot check your clock or look anything up online.
-- No code that runs in a page by itself, except on the sites you turn on for code suggestions (below). Sixkey runs a small
+- No code that runs in a page by itself, except on the sites you turn on for automatic filling (below). Sixkey runs a small
   script of its own (`inject/otp.js`, part of the extension; nothing is downloaded) in a page only because you asked, in the
   one tab you are on, and only if that page's address matches a site you registered for an account. The permission for
   this (`scripting`, which Chrome shows no warning for) is asked for by your first click on **Fill code**, not at
   install: until then, opening Sixkey does not look at any page. After it, opening Sixkey on such a page lets it look for
   the box that asks for a verification code: the script reads the type, size, label and name of the page's input boxes (never what is
-  typed in them) and changes nothing. Clicking **Fill**, or pressing the Fill shortcut, types that account's current code
-  into that box, once. It never presses a button or submits a form, and never writes anywhere else. The page you fill sees
+  typed in them) and changes nothing. Clicking **Fill**, pressing the Fill shortcut, or entering the box on a site you
+  turned on (below) types that account's current code into that box, once. It never presses a button or submits a form, and never writes anywhere else. The page you fill sees
   the code, as it would if you typed it. A page that matches none of your accounts' sites gets no script. The browser
   allows this through `activeTab`, which it grants for that tab when you click Sixkey's icon or press its shortcut; Sixkey
   asks for no access to any site for this. Whoever starts a fill, the code goes only into the tab in front of the window you
@@ -227,22 +227,22 @@ Chrome, on this computer only, and nothing goes over the network.
   at pages. Your accounts and the list of sites are kept, and
   turning it on again asks Chrome once for those sites (Chrome may not ask again for sites you allowed before). An
   "On all sites" that you chose in Chrome's own menu stays as you set it.
-- Code suggestions, one site at a time (being built). After you fill a code on a secure (https) page, Sixkey offers to
-  suggest codes on that site automatically. If you click "Turn on", Chrome asks you, in its own words, to let Sixkey
+- Automatic filling, one site at a time. After you fill a code on a secure (https) page, Sixkey offers to fill codes on
+  that site automatically. If you click "Turn on", Chrome asks you, in its own words, to let Sixkey
   "read and change your data on" that one site (that host over https, at any port). Once you have allowed it, Chrome
   remembers: after you remove the site in Sixkey, turning it on again does not ask again. Sixkey asks for exactly that
   site: never for all sites, never for an http page or an IP address.
   - On a site you turned on, a small script of Sixkey's own (`inject/otp.js` and `inject/suggest.js`, part of the
     extension; nothing is downloaded) runs in that site's pages, in a space of its own the page cannot see. It does nothing
-    until you click or type in an input box yourself. Then it looks for the verification-code box, as the Fill button does
-    (the type, size, label and name of the page's input boxes, never what is typed in them). If the box you are in is that
-    box, it tells Sixkey, which shows "1" on its toolbar icon for that tab: press the Fill shortcut to fill. Sixkey does
-    not show the code next to the box yet.
-  - The script changes nothing in the page, sends the site nothing and gets no answer from Sixkey, so the site cannot learn
-    from it whether Sixkey is locked or which accounts you have. The most a site could notice is the moment the script
-    takes to look after your click, which says only that some extension looked. It does not run on http pages or on sites
-    you did not turn on, and it stops at the next page load once Chrome no longer allows the site. In an incognito window
-    it shows nothing.
+    until you click an input box, or reach one with the Tab key. Then it looks for the verification-code box, as the Fill
+    button does (the type, size, label and name of the page's input boxes, and the page's headings and the words around the
+    box). If the box you entered is that box, it tells Sixkey, which types the account's current code into it, if Sixkey is
+    unlocked, one account is registered for the site and the box is empty. If Sixkey is locked, it opens so that you can
+    unlock it, and then fills. With several accounts for the site, its toolbar icon shows "1": open Sixkey to choose. A box
+    for a code sent by SMS or e-mail is left alone.
+  - The site sees the code, as it would if you typed it, and can tell from it that Sixkey is on there. The script sends the
+    site nothing else and gets no answer from Sixkey. It does not run on http pages or on sites you did not turn on, and it
+    stops at the next page load once Chrome no longer allows the site. In an incognito window it does nothing.
   - Chrome keeps the sites you allow in its own settings, unencrypted, and Sixkey keeps the same list (`sk_af_sites`) in
     this browser profile; that list itself is never synced, backed up or exported. Each site you turn on is also noted
     with its account inside your encrypted vault, so it goes wherever the vault goes, encrypted (the backup in Chrome
@@ -287,7 +287,7 @@ Chrome, on this computer only, and nothing goes over the network.
   had in your list; and it is not padded, so its size says roughly how much it holds, and two exports of the same
   selection have the same size.
 - **Delete**: removing the extension deletes its stored data in **this** browser profile only (Chrome also removes
-  the backup in Chrome sync then, from every computer; the computers still in use write theirs again). If your browser (including an antidetect or "fingerprint" browser) has synced the profile to a cloud, copied it or exported it, Sixkey's data in those copies does not go away when you uninstall. Those copies are protected by your master password if it was set before the accounts were added, as every vault made by this version is, and only as well as that password: whoever holds a copy can guess at it offline, so a short or common one falls sooner (the settings page refuses the most common ones and warns below 50 estimated bits); a vault from an earlier version without a master password is not protected against whoever holds a copy (see [security/local-vault.md](security/local-vault.md)). "Delete forever" in the trash erases an account's secret, names and sites from the vault and from the snapshots and mirror copy Sixkey keeps (a marker with its group and code settings stays, so the deletion stays deleted). If the browser stops in the middle of it, or IndexedDB fails, the older copies keep the account until they are replaced in the normal way. Files you exported are not touched, and your browser may keep old bytes in its database files until it tidies them up.
+  the backup in Chrome sync then, which can reach every computer; the computers still in use write theirs again). If your browser (including an antidetect or "fingerprint" browser) has synced the profile to a cloud, copied it or exported it, Sixkey's data in those copies does not go away when you uninstall. Those copies are protected by your master password if it was set before the accounts were added, as every vault made by this version is, and only as well as that password: whoever holds a copy can guess at it offline, so a short or common one falls sooner (the settings page refuses the most common ones and warns below 50 estimated bits); a vault from an earlier version without a master password is not protected against whoever holds a copy (see [security/local-vault.md](security/local-vault.md)). "Delete forever" in the trash erases an account's secret, names and sites from the vault and from the snapshots and mirror copy Sixkey keeps (a marker with its group and code settings stays, so the deletion stays deleted). If the browser stops in the middle of it, or IndexedDB fails, the older copies keep the account until they are replaced in the normal way. Files you exported are not touched, and your browser may keep old bytes in its database files until it tidies them up.
 - Backups and exported files are yours; Sixkey keeps no copy. The backup in Chrome sync is in your browser's sync
   storage, and with Chrome sync on, in your Google account's sync data; Sixkey's publisher has no copy of it either.
   "Turn off" in Settings › Backup removes this computer's copy there; Google's sync settings can clear it all.

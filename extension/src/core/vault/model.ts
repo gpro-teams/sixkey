@@ -23,7 +23,7 @@ export type Entry = {
   /** The person's own words to tell an account from another of the same name. */
   note?: string;
   /**
-   * The sites with code suggestions turned on for this account on some computer (the autofill list across computers).
+   * The sites with automatic filling turned on for this account on some computer (the autofill list across computers).
    * Each computer's own list and Chrome's grant stay its own (platform/autofill-sites.ts): these are only offered there
    * (Settings › Autofill), and turned on by a click.
    */
