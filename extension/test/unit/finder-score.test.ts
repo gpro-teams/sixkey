@@ -17,6 +17,7 @@ const box = (f: Partial<Feat> = {}): Feat => ({
   segments: 0,
   urlHint: false,
   alone: false,
+  picture: false,
   context: 0,
   ...f,
 });
@@ -121,6 +122,10 @@ describe("boxes that take an authenticator code (offered at THRESHOLD)", () => {
             { own, label: `两步验证 ${own}` },
           ],
         ),
+        ["a placeholder of zeros", { own: "000000", label: "000000", max: 6 }],
+        ["googleCode", { ids: "googleCode", max: 6 }],
+        ["六位数字", { label: "请输入 6 位数字", max: 6 }],
+        ["a second factor in Italian", { label: "Codice dell'app di autenticazione" }],
         ["a plain box on a two-factor page", { ids: "code", inputmode: "numeric", alone: true, context: 1 }],
       ] as [string, Partial<Feat>][]
     )
@@ -160,6 +165,12 @@ describe("boxes that take an authenticator code (offered at THRESHOLD)", () => {
             own: "Confirm your password",
             label: "Two-factor authentication Confirm your password",
           },
+        ],
+        ["a payment password of six digits", { own: "6 位数字支付密码", label: "6 位数字支付密码", max: 6 }],
+        ["a lone 验证码 beside a picture", { label: "验证码", ids: "code", alone: true, picture: true }],
+        [
+          "a PIN behind its mask",
+          { ids: "pin", own: "******", label: "******", max: 6, inputmode: "numeric", alone: true },
         ],
         ["a card box by its class alone", { ids: "code", cls: "card", label: "Security code", max: 4 }],
         ["a phone box on a two-factor page", { ids: "phone", type: "tel", label: "Phone", alone: true, context: 1 }],

@@ -236,26 +236,31 @@ test("search, phone, e-mail, card, ZIP, coupon, captcha and password boxes: none
 });
 
 test("the ways components and login pages build a code box: each is found and takes the code", async () => {
+  const unsure: string[] = [];
   const got = await Promise.all(
     Object.keys(CODE_SHAPES).map(async (n) => {
       const page = await open(`/shape?n=${encodeURIComponent(n)}`);
       const best = (await inspect(page)).c.find((c) => !c.weak);
       const r = best && (await fill(page, CODE, ORIGIN(), "127.0.0.1", ORIGIN(), best.t));
       const typed = await page.locator("input").evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value));
+      if (!best || best.s < 60 || best.sent) unsure.push(n);
       return [n, r?.ok, typed.join("")];
     }),
   );
   expect(got).toEqual(Object.keys(CODE_SHAPES).map((n) => [n, true, CODE]));
+  // the rest are sure enough (60) to be filled when the user enters the box; beside a nickname it may be an SMS's code
+  expect(unsure).toEqual(["a PIN-input component beside another box"]);
 });
 
-test("boxes for something else on pages with the same words: none is offered", async () => {
+test("boxes for something else on pages with the same words: none is offered as an app's code", async () => {
   const offered = await Promise.all(
     Object.keys(OTHER_SHAPES).map(async (n) => {
       const page = await open(`/shape?n=${encodeURIComponent(n)}`);
-      return (await inspect(page)).c.some((c) => !c.weak) ? [n] : [];
+      return (await inspect(page)).c.filter((c) => !c.weak).map((c) => ({ n, sent: c.sent }));
     }),
   );
-  expect(offered.flat()).toEqual([]);
+  // the button is there, for a page that takes either code; marked as sent, the box is not filled when the user enters it
+  expect(offered.flat()).toEqual([{ n: "a code from an e-mail, an authenticator app as another way", sent: true }]);
 });
 
 test("an SMS code page: the label says the code was sent, so it is not offered as an authenticator box", async () => {

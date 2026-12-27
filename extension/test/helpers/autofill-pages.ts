@@ -123,6 +123,19 @@ export const CODE_SHAPES: Record<string, string> = {
   "a box that says nothing, on an authenticator page": `<div><div><h2>Sign in</h2><p>Two-factor code</p></div><div><input name="answer"></div></div>`,
   "a two-factor page that offers an SMS as another way": `<h1>Two-factor authentication</h1><label>Code<input name="code" maxlength="6" inputmode="numeric"></label><a href="#">Use a text message instead</a>`,
   "a lone 验证码": `<h2>登录验证</h2><input placeholder="请输入验证码"><button>确定</button>`,
+  "a code sent by e-mail as another way, in Spanish": `<h1>Verifica con tu aplicación de autenticación</h1><form><label for="t">Código de verificación</label><div><input id="t" name="t" autocomplete="off" inputmode="numeric"></div></form><a href="#">Envía códigos al correo electrónico</a>`,
+  "a button that sends an e-mail as another way, in Chinese": `<h1>通过您的验证器应用进行验证</h1><form><label for="t">验证码</label><div><input id="t" name="t" autocomplete="off" inputmode="numeric"></div></form><a href="#">通过电子邮件发送验证码</a>`,
+  "large separate boxes and a hidden one for the whole code": `<h1>Verify with your app</h1><div role="group" style="display:flex;gap:8px;width:432px">${`<input maxlength="6" autocomplete="one-time-code" inputmode="numeric" style="width:65px;height:65px;box-sizing:border-box">${six(
+    'autocomplete="off" inputmode="numeric"',
+  )
+    .replace(/<input[^>]*>/, "")
+    .replaceAll("width:40px;height:40px", "width:65px;height:65px;box-sizing:border-box")}`}</div>`,
+  "a box over its slots, clipped at the end": `<h1>Verify</h1>${over("width:calc(100% + 40px);clip-path:inset(0 40px 0 0);color:transparent;background:transparent;border:0")}`,
+  "a bare box under a two-factor title": `<div>两步验证</div><div><div><input></div></div><button>确定</button>`,
+  "a bare box and the header's search box": `<header><input name="q" placeholder="Search the docs"></header><h1>Two-factor authentication</h1><div><input name="key"></div>`,
+  "a dialog over the sign-in form": `<form><input name="username"><input type="password" name="password"></form><div style="position:fixed;inset:0;background:#0008"></div><div style="position:fixed;left:60px;top:60px;padding:40px;background:#fff"><h3>安全验证</h3><input placeholder="请输入验证码"></div>`,
+  "a placeholder of zeros": `<h1>Verify it's you</h1><input placeholder="000 000">`,
+  "a 2FA code beside the password": `<form><input name="username" placeholder="Username"><input type="password" name="password" placeholder="Password"><input name="code" placeholder="2FA code (optional)"></form>`,
 };
 /** Boxes near the same words that take something else (`/shape?n=`). */
 export const OTHER_SHAPES: Record<string, string> = {
@@ -132,6 +145,12 @@ export const OTHER_SHAPES: Record<string, string> = {
   "a recovery code": `<h1>Two-factor recovery</h1><label>Recovery code<input name="recovery_code"></label>`,
   "a code sent by SMS, said far from the box": `<div><h2>登录</h2><p>短信已发送</p></div><div><div><div><input placeholder="请输入验证码"></div></div></div>`,
   "a transparent box over nothing": `<h1>Two-factor authentication</h1><input autocomplete="one-time-code" maxlength="6" style="width:200px;height:30px;opacity:0">`,
+  "a phone number and the code sent to it": `<h2>登录</h2><div><input placeholder="请输入手机号"></div><div><input placeholder="请输入验证码"></div>`,
+  "an e-mail address and the code sent to it": `<h1>Log in</h1><input type="email" placeholder="you@example.com"><input placeholder="Verification code"><button>Send code</button>`,
+  "a code from an e-mail, an authenticator app as another way": `<div><h1>Verify it's you</h1><div><p>Enter the code from the e-mail</p></div></div><form><div><div><div><label for="c">Verification code</label><input id="c" name="code"></div></div></div></form><a href="#">Use an authenticator app</a>`,
+  "a code with the button that sends it": `<h2>安全验证</h2><div><input placeholder="请输入验证码"><button>获取验证码</button></div>`,
+  "the characters of a picture": `<h2>安全验证</h2><div><input placeholder="请输入验证码"><canvas width="100" height="36"></canvas></div>`,
+  "a payment PIN": `<h2>支付</h2><input placeholder="请输入 6 位数字支付密码" maxlength="6" inputmode="numeric">`,
   "separate boxes for a date": `<h1>Pick a time</h1>${row(six('inputmode="numeric" placeholder="MM"'))}`,
 };
 

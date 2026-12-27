@@ -5,7 +5,8 @@
 // registered content script into that site's pages, where inject/suggest.js calls inspect() only on a trusted click or
 // key press in a box. It leaves one global in that world, `__skOtp` (the page cannot see an isolated world), with three
 // calls (and `b`, the build it is: a second install keeps the first copy, "one finder per page" below):
-//   inspect(hint?)  looks for the one-time code box(es), reads nothing but the shape of a few inputs, writes nothing. Called
+//   inspect(hint?)  looks for the one-time code box(es): reads the shape and names of the inputs, the words around them, the
+//              page's headings and the names of pictures beside a box, never what is typed; writes nothing. Called
 //              with an argument (the three Fill paths: a site rule's hint, or null), it also applies the rule and owns the
 //              rule-made entries of its table; called with none (automatic filling's content script), it leaves
 //              them alone;
@@ -29,27 +30,32 @@ import type { Hint } from "../core/rules/lookup";
 // Text is compared folded (NFKD, accents and marks removed, lower case). Latin and Cyrillic words match on word
 // boundaries, CJK as substrings; a CJK character is a boundary too ("2FA验证码", "OTP번호"). A word list is data for the
 // scoring below, not UI text; native speakers review it.
-const fold = (s: string) => s.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
+const fold = (s: string) =>
+  s.normalize("NFKD").replace(/\p{M}/gu, "").replace(/’/g, "'").replace(/[‐‑]/g, "-").toLowerCase();
 const WORD = "[\\p{Script=Latin}\\p{Script=Cyrillic}\\p{N}]";
 const re = (latin: string, cjk: string) =>
   new RegExp(`(?<!${WORD})(?:${fold(latin)})(?!${WORD})${cjk ? `|(?:${fold(cjk)})` : ""}`, "u");
 
-const APP_LATIN = "authenticator|authentication app|code generator|authentificateur|autenticador|аутентификатор[а-я]*";
+const APP_LATIN =
+  "authenticator|authentication app(?:lication)?|code generator|authentificateur|application d'authentification|" +
+  "authentifizierungs.?app|autenticador|(?:app|aplicacion) de autenticacion|(?:app|aplicativo) de autenticacao|" +
+  "app(?:licazione)? di autenticazione|аутентификатор[а-я]*";
 const APP_CJK = "验证器|驗證器|認証アプリ|인증 ?앱";
 /** An authenticator app by name: a page that says this takes an app's code, though it may offer an SMS as well. */
 const APP = re(APP_LATIN, APP_CJK);
 const FACTOR_LATIN =
-  "[2mt]fa|2-?step|two.?step|(?:two|multi).?factor|zwei.?faktor|double authentification|dos pasos|duas etapas|" +
+  "[2mt]fa|2-?step|two.?step|(?:two|2|multi|second).?factor|zwei.?faktor|double authentification|dos pasos|duas etapas|" +
   "dois fatores|due fattori|двухфакторн[а-я]*";
 const FACTOR_CJK =
-  "两步验证|二步验证|二次验证|双重验证|双因素|双因子|多因素|兩步驟|兩步驗證|雙因素|雙重驗證|" +
+  "[两兩二双雙](?:步|次|重)(?:身份)?(?:验证|认证|校验|驗證|認證)|[双雙多]因[素子]|兩步驟|" +
   "[二2]段階認証|[二2]要素|2단계|2차 ?인증|이중 ?인증";
 /** Two-factor sign-in by name. */
 const FACTOR = re(FACTOR_LATIN, FACTOR_CJK);
 /** A code from an authenticator app: the words that say so (worth the most). */
 const STRONG = re(
   `${APP_LATIN}|${FACTOR_LATIN}|t?otp|one.?time|одноразов[а-я]*`,
-  `${APP_CJK}|${FACTOR_CJK}|动态口令|动态码|动态密码|动态验证码|一次性密码|一次性验证码|令牌|谷歌验证|google ?验证|` +
+  `${APP_CJK}|${FACTOR_CJK}|动态口令|动态码|动态密码|动态验证码|一次性密码|一次性验证码|令牌|` +
+    "(?:谷歌|google) ?(?:身份)?(?:验证|认证|驗證|認證)|" +
     "動態口令|動態密碼|動態碼|一次性密碼|ワンタイム|일회용",
 );
 /** A verification code in general: the words that say a code is wanted (worth less: SMS and e-mail codes use them too). */
@@ -59,20 +65,30 @@ const CODE = re(
     "codigo de (?:verificac(?:ion|ao)|autenticac(?:ion|ao)|seguridad|seguranca)|" +
     "(?:bestatigungs|sicherheits|authentifizierungs|einmal|pruf|verifizierungs)code|" +
     "codice di (?:verifica|sicurezza)|код (?:подтверждения|проверки|безопасности)",
-  "验证码|验证代码|校验码|安全码|认证码|驗證碼|驗證代碼|安全碼|確認コード|認証コード|セキュリティコード|(?:인증|보안) ?코드|인증 ?번호",
+  "验证码|验证代码|校验码|安全码|认证码|驗證碼|驗證代碼|安全碼|確認コード|認証コード|セキュリティコード|(?:인증|보안) ?코드|인증 ?번호|" +
+    "[六6] ?位(?:数字|數字|代码|代碼)(?!.{0,4}(?:密码|密碼))|6桁|6 ?자리",
 );
+/** A placeholder that shows what an app's code looks like ("000000", "123 456", "XXX-XXX"): it says as much as the words. */
+const SAMPLE = /(?:^|\s)(?:000[ -]?000|123[ -]?456|xxx[ -]?xxx|(?:[-_○] ?){6})(?=\s|$)/;
 /** The bare word: little by itself, but a box named so takes the words around it as its own. */
 const CODE_WORD = re("code|codigo|codice|kode|код|token", "代码|代碼|(?<!登录)口令|コード|코드");
 /** The code was sent to the person (SMS, e-mail, a call): the page may not want an authenticator code (a soft negative). */
 const SENT = re(
   "text message|sms|sent to your (?:phone|mobile)|e-?mail(?:ed)?|phone call|mensaje de texto|correo|" +
     "mensagem de texto|смс|по почте|codice inviato",
-  "短信|手机验证码|邮箱|邮件|发送至|已发送|簡訊|手機驗證碼|ショートメッセージ|メール|문자|이메일",
+  "短信|手机验证码|邮箱|邮件|发送至|已发送|簡訊|手機驗證碼|郵件|信箱|ショートメッセージ|メール|문자|이메일",
 );
-/** A code that is on its way, and not only a way to get one ("Use a text message instead"). */
+/** A code that is on its way, and not only another way to get one ("Use a text message instead"). */
 const SENT_NOW = re(
-  "(?:we|we've|have|has|was|just) (?:just )?(?:sent|texted|e-?mailed)|sent (?:you|to|an?)|(?:hemos|has sido) enviado|enviamos",
-  "已发送|已發送|发送至|發送至|送信しました|보냈|전송",
+  "(?:we|we've|have|has|was|just) (?:just )?(?:sent|texted|e-?mailed)|sent (?:you|to|an?)|(?:hemos|has sido) enviado|enviamos|" +
+    "check your (?:phone|e-?mail|inbox|messages|texts)",
+  "已发送|已發送|已傳送|查收|送信(?:しま|されま)した|보냈|전송(?:했|되었|됐|된)",
+);
+/** What sends a code, or sends it again: also a link beside the app's code ("Send codes to e-mail"). */
+const SEND = re(
+  "re-?send|get code|(?:didn't|did not) (?:receive|get)|reenviar",
+  "(?:获取|獲取|发送|發送|重发)(?:短信)?(?:验证码|驗證碼)|重新(?:发送|發送|获取|獲取|傳送)|(?:发送|發送|傳送)至|" +
+    "[没沒未]收到|再送|전송",
 );
 /** A recovery or backup code: asked for in place of the app's code. */
 const RECOVERY = re(
@@ -89,17 +105,20 @@ const OWN_PIN = re("(?:your|account|card) pin", "pin ?码|pin ?碼|暗証番号"
 /** What is left of a box's own words when they only ask for input ("请输入", "Enter 6 digits"): they name nothing. */
 const FILLER =
   /please|enter|type|input|your|the|here|digits?|characters?|请|請|输入|輸入|入力|입력|位|数字|數字|[^\p{L}]/gu;
+/** A search box, which a page may have beside the box it is about. */
+const SEARCH = re("search|query|buscar|suche|rechercher|поиск", "搜索|搜尋|搜寻|検索|검색");
 /** Not a code box at all, said in words (a hard negative: search, phone and card numbers; `score` vetoes captcha words). */
 const NOT_CODE = re(
-  "(?:country|area|invite|invitation|referral|gift|product) code|fiscale?|not a robot|search|query|phone number|mobile number|telephone|card number|credit card|" +
-    "cvv|cvc|postal|zip code|coupon|promo|voucher|buscar|suche|rechercher|телефон|поиск|numero de telefono|" +
+  "(?:country|area|invite|invitation|referral|gift|product|class|tracking|activation|pairing|device|order|booking|" +
+    "discount|license|room|meeting) code|redeem|fiscale?|not a robot|search|query|phone number|mobile number|telephone|" +
+    "card number|credit card|cvv|cvc|postal|zip code|coupon|promo|voucher|buscar|suche|rechercher|телефон|поиск|numero de telefono|" +
     "telefonnummer|numero de telephone",
-  "邀请码|邀請碼|人机验证|搜索|搜尋|搜寻|手机号|电话号码|電話番号|電話號碼|银行卡|卡号|信用卡|検索|圖形驗證碼|휴대폰 ?번호",
+  "邀请码|邀請碼|兑换码|激活码|优惠码|推荐码|取件码|人机验证|搜索|搜尋|搜寻|手机号|电话号码|電話番号|電話號碼|银行卡|卡号|信用卡|検索|圖形驗證碼|휴대폰 ?번호",
 );
 // name, id, class and data-* tokens (split at non-letters and camel-case humps)
 // a strong word may run together with the next one ("otpcode", "tfatoken", "otp0")
-const ID_STRONG = /^(?:t?otp|[2mt]fa|otc$|authcode)/;
-const ID_CODE = new Set(["passcode", "verification", "verify", "verifycode", "securitycode", "authenticator", "token"]);
+const ID_STRONG = /^(?:t?otp|[2mt]fa|otc$|authcode|authenticator|gauth)/;
+const ID_CODE = new Set(["passcode", "verification", "verify", "verifycode", "securitycode", "token"]);
 const ID_NOT = new Set([
   "search", "query", "q", "phone", "mobile", "tel", "zip", "postal", "card", "cc", "cvv", "cvc", "csc", "amount", "price",
   "quantity", "coupon", "promo", "email", "username",
@@ -131,8 +150,10 @@ export type Feat = {
   /** 0 for a single box; N for a group of N one-character boxes (the first box's features stand for the group). */
   segments: number;
   urlHint: boolean;
-  /** The only candidate on the page, and the page has no visible password field. */
+  /** The only box on the page that is not named as something else, and the page has no visible password field. */
   alone: boolean;
+  /** For a box that is `alone`: a picture that may be an image captcha is beside it (pictured). */
+  picture: boolean;
   /** For a box that is `alone`, what the page around it is about (contextOf): 1 an authenticator app, -1 a code that was sent. */
   context: -1 | 0 | 1;
 };
@@ -152,12 +173,14 @@ export function score(f: Feat): Scored {
   const own = fold(f.own);
   const otc = /\bone-time-code\b/i.test(f.autocomplete);
   const strongId =
-    idTokens.some((x) => ID_STRONG.test(x)) || /one.?time|two.?(?:fa|step)/.test(`${f.ids} ${f.cls}`.toLowerCase());
+    idTokens.some((x) => ID_STRONG.test(x)) ||
+    /google(?:auth|code)/.test(idText) ||
+    /one.?time|two.?(?:fa|step)/.test(`${f.ids} ${f.cls}`.toLowerCase());
   const codeId = idTokens.some((x) => ID_CODE.has(x));
   const sized = f.segments >= 4 || (f.max >= 6 && f.max <= 8);
   const digits =
     /\bnumeric\b/.test(f.inputmode) || /^\[?0-9\]|\\d/.test(f.pattern) || f.type === "tel" || f.type === "number";
-  const ownCode = [STRONG, CODE, CODE_WORD].some((x) => x.test(own));
+  const ownCode = [STRONG, CODE, CODE_WORD, SAMPLE].some((x) => x.test(own));
   // a box that its own words name as something else ("Device name"), and that has no other sign of a code, is not made one
   // by a heading about two-factor sign-in
   const other =
@@ -166,7 +189,7 @@ export function score(f: Feat): Scored {
   const label = other ? own : fold(f.label);
   const context = other ? 0 : f.context;
   const strongLabel = STRONG.test(label);
-  const codeLabel = CODE.test(label);
+  const codeLabel = CODE.test(label) || SAMPLE.test(own);
   // "one-time-password" and "totpPin" are code boxes. A PIN alone is the user's own secret, unless words say it is a code
   // (a PIN-input component).
   const secrets = idTokens.filter((x) => ID_PASSWORD.has(x));
@@ -191,25 +214,31 @@ export function score(f: Feat): Scored {
   const sent =
     SENT.test(f.alone && context >= 0 ? own : label) ||
     SENT_NOW.test(label) ||
+    SEND.test(label) ||
     idTokens.some((x) => x.startsWith("sms"));
+  const neg =
+    nameTokens.some((x) => ID_NOT.has(x)) ||
+    (!(otc || strongId || strongLabel) && (f.picture || idTokens.some((x) => ID_NOT.has(x)))) ||
+    NOT_CODE.test(label) ||
+    (RECOVERY.test(own) && !/\b(?:or|also)\b|或|也/.test(own));
   let s = 0;
   if (otc) s += 50;
   if (strongId) s += 25;
   else if (codeId) s += 15;
   else if (idTokens.includes("code")) s += 10;
-  if (strongLabel) s += 45;
+  // "2FA code" on the box itself says it all, also beside a password; above the box it may be about the page
+  if (strongLabel) s += STRONG.test(own) && !sent ? 60 : 45;
   else if (codeLabel) s += 25;
   else if (CODE_WORD.test(label)) s += 10;
   if (sized) s += 15;
   if (digits) s += 10;
   if (f.urlHint) s += 10;
-  if (f.alone) s += (strongId || codeLabel) && !sent && context >= 0 ? 15 : 5;
-  if (context > 0 && !sent) s += 25;
-  const neg =
-    nameTokens.some((x) => ID_NOT.has(x)) ||
-    (!(otc || strongId || strongLabel) && idTokens.some((x) => ID_NOT.has(x))) ||
-    NOT_CODE.test(label) ||
-    (RECOVERY.test(own) && !/\bor\b|或/.test(own));
+  if (f.alone) {
+    // the page's only box: any name for a code is enough, and on a page about an app's code the box needs none
+    const named = strongId || strongLabel || codeLabel || (sized && digits && CODE_WORD.test(label));
+    s += named && !sent && context >= 0 && !neg ? 35 : 5;
+    if (context > 0 && !sent && !neg) s += 55;
+  }
   if (neg) s -= 60;
   if (sent) s -= 20;
   // the page's words cost no points: a page that mentions e-mail may still take an app's code, so the box stays one the
@@ -269,6 +298,18 @@ function inputsOf(
 }
 
 /**
+ * Whether a clip-path leaves most of the box: none, or an inset that takes less than half of each side. A one-time-code
+ * component makes its box wider than its slots, to move a password manager's icon out of them, and clips the rest off.
+ */
+function clipped(path: string, r: DOMRect): boolean {
+  if (path === "none") return false;
+  const v = /^inset\(([\d.]+(?:px|%)?(?: [\d.]+(?:px|%)?){0,3})\)$/.exec(path)?.[1]?.split(" ");
+  if (!v) return true;
+  const [t, e = t, b = t, l = e] = v;
+  const px = (x: string, size: number) => (x.endsWith("%") ? (parseFloat(x) / 100) * size : parseFloat(x));
+  return px(t!, r.height) + px(b!, r.height) > r.height / 2 || px(e!, r.width) + px(l!, r.width) > r.width / 2;
+}
+/**
  * The cheap test of what the user can see, run for every input: a box of at least 8 by 8 px that is not display:none,
  * hidden, transparent (itself or an ancestor), inert or aria-hidden, not clipped away (clip, clip-path), and not placed
  * outside the document's area. The deep test is `look`, below.
@@ -283,7 +324,9 @@ const shown = (el: Element) => {
   const de = document.documentElement;
   if (r.right <= 0 || r.bottom + scrollY <= 0 || r.left + scrollX >= Math.max(de.scrollWidth, innerWidth)) return false;
   const cs = getComputedStyle(el);
-  return cs.clipPath === "none" && !/^rect\(\s*0(?:px)?[\s,]+0(?:px)?[\s,]+0(?:px)?[\s,]+0(?:px)?\s*\)$/.test(cs.clip);
+  return (
+    !clipped(cs.clipPath, r) && !/^rect\(\s*0(?:px)?[\s,]+0(?:px)?[\s,]+0(?:px)?[\s,]+0(?:px)?\s*\)$/.test(cs.clip)
+  );
 };
 /** Whether `el` is a box for a code with an opacity of 0, laid over at least four drawn slots. */
 const overSlots = (el: Element, r: DOMRect) =>
@@ -444,26 +487,54 @@ const idsOf = (el: HTMLInputElement) =>
 
 /** The most text around a lone box that is read as being about it, and the most levels up that are looked at. */
 const CONTEXT_MAX = 600;
-const CONTEXT_UP = 6;
-/** What the page's title, headings and the text around `el` are about: 1 an authenticator app's code, -1 a code that was sent. */
+const CONTEXT_UP = 12;
+/**
+ * What the page's title, headings and the text around `el` are about: 1 an authenticator app's code, -1 a code that was
+ * sent. A page often offers the one as another way beside the other: what it names first is what it asks for.
+ */
 function contextOf(el: Element): Feat["context"] {
   let near = null;
-  for (let up = parentOf(el), i = 0; up && i < CONTEXT_UP; up = parentOf(up), i++) {
+  const above = []; // the text before the box, nearest first
+  for (let up = parentOf(el), from = el, i = 0; up && i < CONTEXT_UP; from = up, up = parentOf(up), i++) {
     if (up.textContent!.length > CONTEXT_MAX) break;
+    for (let b = from.previousElementSibling; b; b = b.previousElementSibling) above.push(textOf(b));
     near = up;
   }
   const heads = [...document.querySelectorAll("h1,h2,h3,legend,[role=heading]")]
     .slice(0, MAX_REFS)
     .map((h) => textOf(h));
-  const text = fold([document.title.slice(0, ATTR_MAX), ...heads, textOf(near, CONTEXT_MAX)].join(" "));
-  if (OWN_PIN.test(text)) return 0;
-  if (APP.test(text)) return 1;
-  // a two-factor page that offers an SMS as another way says nothing of the code it asks for now
-  if (SENT.test(text)) return SENT_NOW.test(text) || !FACTOR.test(text) ? -1 : 0;
-  return STRONG.test(text) ? 1 : 0;
+  const head = fold(heads.join(" "));
+  const body = `${head} ${fold(textOf(near, CONTEXT_MAX))}`;
+  const text = `${fold(document.title.slice(0, ATTR_MAX))} ${body}`;
+  if (OWN_PIN.test(text) || RECOVERY.test(head)) return 0;
+  if (SENT_NOW.test(body) || (SEND.test(body) && !APP.test(head))) return -1;
+  const app = body.search(APP);
+  const sent = body.search(SENT);
+  if (app >= 0 && (sent < 0 || app < sent)) return 1;
+  // below the box of a two-factor page, an SMS is another way, and says nothing of the code asked for
+  if (sent >= 0) return app < 0 && FACTOR.test(text) && !SENT.test(`${head} ${fold(above.join(" "))}`) ? 0 : -1;
+  return STRONG.test(text) || APP.test(text) ? 1 : 0;
 }
-/** What contextOf said of the page's only candidate, for the look that is running. */
+/** The most pictures looked at beside a lone box. */
+const MAX_PICTURES = 8;
+/** Whether a picture that may be an image captcha is by `el`: of a captcha's size and on its line, or named as one. */
+function pictured(el: Element): boolean {
+  const r = el.getBoundingClientRect();
+  let up = parentOf(el);
+  for (let i = 0; up && i < 3; up = parentOf(up), i++)
+    for (const p of [...up.querySelectorAll("img,canvas,svg")].slice(0, MAX_PICTURES)) {
+      const b = p.getBoundingClientRect();
+      const mid = (b.top + b.bottom) / 2;
+      const sized = b.width >= 50 && b.width <= 260 && b.height >= 18 && b.height <= 100;
+      if (sized && mid > r.top - 8 && mid < r.bottom + 8) return true;
+      const names = ["src", "alt", "id", "class"].map((a) => (p.getAttribute(a) ?? "").slice(0, ATTR_MAX)).join(" ");
+      if (/captcha|vcode|(?:verify|validate|check).?code|验证码/i.test(names)) return true;
+    }
+  return false;
+}
+/** What contextOf and pictured said of the page's only candidate, for the look that is running. */
 let context: Feat["context"] = 0;
+let picture = false;
 
 const featOf = (el: HTMLInputElement, segments: number, alone: boolean, rows: Map<Element, number>): Feat => ({
   type: el.type,
@@ -478,6 +549,7 @@ const featOf = (el: HTMLInputElement, segments: number, alone: boolean, rows: Ma
   segments,
   urlHint: URL_HINT.test(location.pathname),
   alone,
+  picture: alone && picture,
   context: alone ? context : 0,
 });
 
@@ -657,7 +729,7 @@ export function readHint(h: unknown): Hint | null {
 }
 
 /** A box or group of the look: its boxes, what was read of them, its score, who made it, and a rule's strategy. */
-type Cand = { els: HTMLInputElement[]; f: Feat; sc: Scored; kind: "h" | "r"; how: 0 | 1 | 2 };
+type Cand = { els: HTMLInputElement[]; alone: boolean; f: Feat; sc: Scored; kind: "h" | "r"; how: 0 | 1 | 2 };
 /**
  * The boxes the hint names here: only where location.hostname is its host and location.pathname starts with an entry's
  * path. An entry counts its usable matches only, and is void if any of them may not be promoted (boostable), if they
@@ -665,7 +737,12 @@ type Cand = { els: HTMLInputElement[]; f: Feat; sc: Scored; kind: "h" | "r"; how
  * one of them is an earlier entry's, or if its selector throws (that entry is skipped, nothing else). What it names
  * gets RULE_BOOST, and the rule's "sent" flag.
  */
-function ruleCands(hint: Hint, all: HTMLInputElement[], inGroup: Set<HTMLInputElement>, alone: boolean): Cand[] {
+function ruleCands(
+  hint: Hint,
+  all: HTMLInputElement[],
+  inGroup: Set<HTMLInputElement>,
+  lone: HTMLInputElement | null,
+): Cand[] {
   if (!hint.d.includes(location.hostname.replace(/\.$/, ""))) return [];
   const out: Cand[] = [];
   const used = new Set<HTMLInputElement>();
@@ -680,6 +757,7 @@ function ruleCands(hint: Hint, all: HTMLInputElement[], inGroup: Set<HTMLInputEl
     }
     if (e.n === 0 ? els.length !== 1 || inGroup.has(els[0]!) : els.length !== e.n || !oneRow(els)) continue;
     if (els.some((el) => used.has(el))) continue;
+    const alone = els.includes(lone!);
     if (!els.every((el) => boostable(el.type, score(groupFeat(els, alone, el))))) continue;
     const f = groupFeat(els, alone);
     const sc = score(f);
@@ -687,6 +765,7 @@ function ruleCands(hint: Hint, all: HTMLInputElement[], inGroup: Set<HTMLInputEl
     if (!boostable(els[0]!.type, sc)) continue;
     out.push({
       els,
+      alone,
       f,
       sc: { ...sc, score: sc.score + RULE_BOOST, sent: sc.sent || hint.sent },
       kind: "r",
@@ -695,6 +774,24 @@ function ruleCands(hint: Hint, all: HTMLInputElement[], inGroup: Set<HTMLInputEl
     for (const el of els) used.add(el);
   }
   return out;
+}
+
+/** The parts of a page around what it is for. */
+const ASIDE = "header,nav,footer,aside,[role=search],[role=banner],[role=navigation],[role=contentinfo]";
+/**
+ * The first box of the one candidate, or null when there are several. A search box, a newsletter's e-mail in the footer and
+ * a box under a dialog are none; a phone number or an e-mail address asked for beside a code is (the code is sent there).
+ * Many boxes are a form, and are not looked at.
+ */
+function loneOf(cands: HTMLInputElement[][]): HTMLInputElement | null {
+  if (cands.length > MAX_DEEP) return null;
+  const left = cands.filter((els) => {
+    const f = groupFeat(els, false);
+    const search = SEARCH.test(fold(f.label)) || tokens(f.ids).some((x) => ["search", "q", "query"].includes(x));
+    return !search && !(els[0]!.closest(ASIDE) && score(f).neg) && look(els[0]!) > 0;
+  });
+  const one = left.length === 1 ? left[0]![0]! : null;
+  return one?.type === "email" ? null : one;
 }
 
 /** Whether one of `els` has the focus, in the document or in the shadow root it is in. */
@@ -729,28 +826,34 @@ function inspect(hintArg?: unknown): Inspected | null {
   if (st.capped || raw.length > MAX_INPUTS) return done([], 1); // too many to look through in the time a click may take
   rowsOf = rowCounts(raw);
   const all = raw.filter((el) => TYPES.includes(el.type) || el.type === "search" || el.type === "email");
-  const visiblePassword = all.some((b) => b.type === "password" && usable(b) && !/otp|code|token/i.test(b.name + b.id));
+  // a password field under a dialog does not count
+  const visiblePassword = all.some(
+    (b) => b.type === "password" && usable(b) && !/otp|code|token/i.test(b.name + b.id) && look(b) > 0,
+  );
   const groups = groupsOf(all);
   const inGroup = new Set(groups.flat());
   const single = all.filter((b) => !inGroup.has(b) && usable(b) && b.type !== "search" && b.type !== "email");
-  const alone = !visiblePassword && single.length + groups.length === 1;
-  context = alone ? contextOf(single[0] ?? groups[0]![0]!) : 0;
+  const emails = all.filter((b) => b.type === "email" && !b.disabled && shown(b));
+  const lone = visiblePassword ? null : loneOf([...[...single, ...emails].map((b) => [b]), ...groups]);
+  context = lone ? contextOf(lone) : 0;
+  picture = lone !== null && pictured(lone);
   const hint = hinted ? readHint(hintArg) : null;
-  const pool: Cand[] = hint ? ruleCands(hint, all, inGroup, alone) : [];
+  const pool: Cand[] = hint ? ruleCands(hint, all, inGroup, lone) : [];
   const taken = new Set(pool.flatMap((c) => c.els)); // the boxes a rule's entry stands for
   for (const els of groups) {
     if (els.some((e) => taken.has(e))) continue;
+    const alone = els[0] === lone;
     const f = groupFeat(els, alone);
     const sc = score(f);
     // every box of the group, not only the first: one that is no code box makes the group none
     const veto = els.slice(1).some((e) => score(groupFeat(els, alone, e)).veto);
-    pool.push({ els, f, sc: veto ? { ...sc, score: -100, veto } : sc, kind: "h", how: 0 });
+    pool.push({ els, alone, f, sc: veto ? { ...sc, score: -100, veto } : sc, kind: "h", how: 0 });
   }
   for (const el of single) {
     if (over()) return done([], 1);
     if (taken.has(el)) continue;
-    const f = featOf(el, 0, alone, rowsOf);
-    pool.push({ els: [el], f, sc: score(f), kind: "h", how: 0 });
+    const f = featOf(el, 0, el === lone, rowsOf);
+    pool.push({ els: [el], alone: el === lone, f, sc: score(f), kind: "h", how: 0 });
   }
   pool.sort((x, y) => y.sc.score - x.sc.score);
   // the qualifying boxes the user can see (the deep test); a page with more than a few of them has no one box to pick
@@ -776,7 +879,7 @@ function inspect(hintArg?: unknown): Inspected | null {
   }
   const c: Found[] = picked.map((p) => {
     const t = token(p.els[0]!, p.kind);
-    live.set(t, { els: p.els, kind: p.kind, how: p.how, alone });
+    live.set(t, { els: p.els, kind: p.kind, how: p.how, alone: p.alone });
     const ml = p.els[0]!.maxLength;
     return {
       t,
@@ -879,6 +982,7 @@ async function fill(
     return { ok: false, r: "gone" };
   // every box, not only the first: no veto; for a rule's entry, none it may not promote either
   context = entry.alone ? contextOf(els[0]!) : 0;
+  picture = entry.alone && pictured(els[0]!);
   const scs = els.map((e) => score(groupFeat(els, entry.alone, e)));
   if (scs.some((x, i) => x.veto || (entry.kind === "r" && !boostable(els[i]!.type, x))))
     return { ok: false, r: "gone" };
@@ -938,8 +1042,7 @@ async function fill(
 // ---- one finder per page ----------------------------------------------------------------------------------------
 // Every look installs this file again (the install is a call of its own and cannot ask first), and two looks can overlap: the
 // side panel looks again when the tab changes or the icon is clicked, while the shortcut is between its own look and its fill.
-// A fresh copy would start with an empty table of boxes, and that fill would find its box gone (found by the https shortcut
-// test, which failed now and then). So a copy of the same build that finds one already in this world hands every call to
+// A fresh copy would start with an empty table of boxes, and that fill would find its box gone. So a copy of the same build that finds one already in this world hands every call to
 // it: the table, and the tokens, are the first copy's. The world is Sixkey's own isolated world; the page cannot reach it.
 // A copy of another build (Sixkey was updated while the page stayed open, and the browser kept the world) starts afresh.
 declare const __SK_ENGINE__: string | undefined;

@@ -124,7 +124,7 @@ const SETTINGS_VIEWS = {
 //     the page, at a look and on the sites with automatic filling on; the popup never loads it;
 //   - the Fill button's text, catalogs/autofill-<lang>.json (scripts/messages.py), gzipped, the larger language: a lazy chunk
 //     of its own (assets/autofill-locale-<lang>-*.js), never in the popup's counted bundle, never loaded by the settings page.
-const ENGINE_BUDGET_GZ = 9 * 1024;
+const ENGINE_BUDGET_GZ = 10 * 1024;
 //   - the content script, inject/suggest.js, gzipped (detection, and the in-page suggestion where its gate is open);
 const SUGGEST_BUDGET_GZ = 6 * 1024;
 const AUTOFILL_CATALOG_GZ = 4 * 1024;

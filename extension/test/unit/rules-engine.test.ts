@@ -25,6 +25,7 @@ const box = (f: Partial<Feat> = {}): Feat => ({
   segments: 0,
   urlHint: false,
   alone: false,
+  picture: false,
   context: 0,
   ...f,
 });
