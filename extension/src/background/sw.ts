@@ -25,7 +25,7 @@ import {
 import { dropServerSyncLeftovers } from "../platform/server-sync-leftovers";
 import { gatedCode } from "../platform/plugins/autofill-gate";
 import { giveBackSites, switchedOff, watchSwitch } from "../platform/plugins/autofill-switch";
-import { runShortcut, type FillChrome, type Tab } from "./fill-command";
+import { runEntered, runShortcut, type FillChrome, type Tab } from "./fill-command";
 // the in-page suggestion's worker end (with its release gate open only; imported after the modules it shares with the rest)
 import { inFront } from "../platform/autofill";
 import { workerPageChannel } from "../platform/content-page-worker";
@@ -98,10 +98,10 @@ action.onProblem(note);
 // again at every start, on every permission event and on every change of the list, and the content script registered for
 // exactly those (src/platform/autofill-register.ts).
 const reconcileSites = workerReconciler(storageAccess, note, switchedOff);
-// That content script's one message (src/platform/content-channel.ts): the toolbar badge of its tab while Autofill is
-// on, nothing else. With the in-page suggestion's release gate open (scripts/suggest-ui.mjs, the build's define), also
-// the answer whether to draw the suggestion, and its click's `open`: Sixkey's own surface for that document, once
-// (platform/content-page.ts). The gate closed, the channel is the badge's alone and none of the rest is in this file.
+// That content script's one message (src/platform/content-channel.ts): the user entered a code box, which is filled while
+// Autofill is on, or the toolbar badge of its tab says that Sixkey can. With the in-page suggestion's release gate open
+// (scripts/suggest-ui.mjs, the build's define), instead the answer whether to draw the suggestion, and its click's `open`:
+// Sixkey's own surface for that document, once (platform/content-page.ts); none of that is in this file with it closed.
 declare const __SUGGEST_UI__: boolean;
 const SUGGEST_UI = typeof __SUGGEST_UI__ === "boolean" && __SUGGEST_UI__;
 const contentMessage = SUGGEST_UI
@@ -110,7 +110,12 @@ const contentMessage = SUGGEST_UI
       epoch: () => rt.session.lockEpoch(),
       opens: () => action.plan?.opens,
     })
-  : workerChannel(chrome.runtime.id, () => closedBy(storageAccess), switchedOff);
+  : workerChannel(
+      chrome.runtime.id,
+      () => closedBy(storageAccess),
+      switchedOff,
+      ({ tabId, windowId, url, documentId }) => runEntered({ id: tabId, windowId, url }, documentId, fillWiring()),
+    );
 
 // The site rules' updater's release gate (scripts/rules-update.mjs; the updater is below).
 declare const __RULES_UPDATE__: boolean;
@@ -254,7 +259,11 @@ if (typeof __SYNC_DEV__ === "boolean" && __SYNC_DEV__)
  */
 async function fillShortcut(given: Tab | undefined): Promise<void> {
   const tab = given ?? (await chrome.tabs.query({ active: true, lastFocusedWindow: true }))[0];
-  await runShortcut(tab, {
+  await runShortcut(tab, fillWiring());
+}
+/** What the shortcut and a box the user enters fill with. */
+function fillWiring(): Parameters<typeof runShortcut>[1] {
+  return {
     epoch: () => rt.session.lockEpoch(),
     entries: async () => {
       const view = await rt.service.openView();
@@ -266,7 +275,7 @@ async function fillShortcut(given: Tab | undefined): Promise<void> {
     // the code only through the platform's gate, with the worker's vault key; while locked, Sixkey for Mac's after its
     // Touch ID, when linked (platform/mac-link.ts)
     deps: { code: gatedCode(() => rt.service.grantKeys()), off: switchedOff, mac: fillFromMac },
-  });
+  };
 }
 
 let creating: Promise<void> | null = null;

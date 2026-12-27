@@ -83,8 +83,8 @@ describe("the pristine builds pass, and report the finder and the Fill text", ()
   it("the finder is one small classic script that sets __skOtp, and a prod build has nothing for the tests' hook", () => {
     const t = readFileSync(join(built.prod, ENGINE), "utf8");
     expect(t).toMatch(/^var __skOtp=/);
-    // one script, not a bundle (about 12 KB with its visibility test; what counts is check-dist's 8,192 B gzip budget)
-    expect(t.length).toBeLessThan(16_000);
+    // one script, not a bundle (about 17 KB with its word lists; what counts is check-dist's 9,216 B gzip budget)
+    expect(t.length).toBeLessThan(20_000);
     for (const f of readdirSync(join(built.prod, "assets")).filter((x) => x.endsWith(".js")))
       expect(readFileSync(join(built.prod, "assets", f), "utf8"), f).not.toContain("__skFill");
     expect(readFileSync(join(built.prod, "sw.js"), "utf8")).not.toContain("__skFill");
@@ -414,17 +414,17 @@ describe("check-dist: the three chrome.scripting calls, as built", () => {
         /(scripting\.executeScript\(\{target:\{tabId(?::[\w$]+)?,)allFrames:(?:!0|true)(\},func:[\w$]+,args:\[[\w$]+\]\})/,
         "$1documentIds:[x]$2",
       ),
-      /exactly five arguments|must be one install/,
+      /exactly six arguments|must be one install/,
     ],
     [
-      "a sixth argument (the account's name)",
-      alter(/(args:\[\w+,\w+\.origin,\w+\.domain,\w+\.top,\w+\.found\.t)\]/, "$1,1]"),
-      /exactly five arguments/,
+      "a seventh argument (the account's name)",
+      alter(/(args:\[\w+,\w+\.origin,\w+\.domain,\w+\.top,\w+\.found\.t,[^\]]+)\]/, "$1,1]"),
+      /exactly six arguments/,
     ],
     [
       "only the code as the argument",
-      alter(/args:\[\w+,\w+\.origin,\w+\.domain,\w+\.top,\w+\.found\.t\]/, "args:[1]"),
-      /exactly five arguments/,
+      alter(/args:\[\w+,\w+\.origin,\w+\.domain,\w+\.top,\w+\.found\.t,[^\]]+\]/, "args:[1]"),
+      /exactly six arguments/,
     ],
     [
       "a fourth executeScript call",
@@ -466,7 +466,7 @@ describe("check-dist: the three chrome.scripting calls, as built", () => {
       const t = readFileSync(join(built.prod, f), "utf8").replace(/\s+/g, "");
       expect(t, f).toMatch(FILL);
       expect(t, f).toMatch(/scripting\.executeScript\(\{target:\{tabId(?::\w+)?,allFrames:(?:!0|true)\},func/);
-      expect(t, f).toMatch(/args:\[\w+,\w+\.origin,\w+\.domain,\w+\.top,\w+\.found\.t\]/);
+      expect(t, f).toMatch(/args:\[\w+,\w+\.origin,\w+\.domain,\w+\.top,\w+\.found\.t,\w+\.entered===!0\]/);
       expect(t, f).toMatch(LOOK);
     }
   });

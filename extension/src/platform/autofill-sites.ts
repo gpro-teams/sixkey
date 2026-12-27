@@ -1,4 +1,4 @@
-// The sites with code suggestions, and Chrome's grant for each. Two halves, both needed for a site to count:
+// The sites with automatic filling, and Chrome's grant for each. Two halves, both needed for a site to count:
 //   - the list, `sk_af_sites` in chrome.storage.local ({v: 1, hosts}, at most 32): the sites the user turned on in
 //     Sixkey. It is device-local, like Chrome's grants: never synced, backed up or exported. It is written only right
 //     after a granted request for that one site, made by a click in Sixkey (the Fill card's offer in the popup or the
@@ -12,7 +12,7 @@
 // notes the ask in chrome.storage.session (`sk_af_pending`: the host and when, nothing else), so a toolbar popup that
 // Chrome's dialog closed still gets its site on the list: the worker's permissions.onAdded finishes it, for exactly
 // that pattern and within a minute. "Not now" is `sk_af_later` in chrome.storage.session: gone when the browser closes.
-// What the sites are used for (the code suggestions' content script) is decided by
+// What the sites are used for (automatic filling's content script) is decided by
 // platform/autofill-reconcile.ts, from both halves.
 import { MAX_SITES, readSites, siteHostOk, sitePattern, sitesRecord } from "../core/autofill-sites";
 import { grantedExactly, type GrantList } from "./permission-grants";

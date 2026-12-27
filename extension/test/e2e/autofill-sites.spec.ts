@@ -88,12 +88,12 @@ for (const surface of ["popup", "panel"] as const)
     const s = await w.icon(page);
     await fill(s, page);
     await s.until("document.querySelector('.fillsite')", "the offer");
-    expect(await offer(s)).toContain(`Suggest codes automatically on ${GRANTED_TLS}?`);
+    expect(await offer(s)).toContain(`Fill codes automatically on ${GRANTED_TLS}?`);
     expect(await offer(s)).toContain(`read and change your data on ${GRANTED_TLS}`);
     const recorded = await recordAsks(s);
     await s.gesture("document.querySelector('.fillsiteon').click()");
     await s.until(
-      `document.querySelector('.sect.site .fill')?.textContent.includes('Code suggestions are on for ${GRANTED_TLS}.')`,
+      `document.querySelector('.sect.site .fill')?.textContent.includes('Codes now fill automatically on ${GRANTED_TLS}.')`,
       "turned on",
     );
     expect(recorded).toBe(true);

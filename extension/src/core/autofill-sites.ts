@@ -1,4 +1,4 @@
-// The sites where the user turned on code suggestions.
+// The sites where the user turned on automatic filling.
 // Pure: no chrome.*, no storage. src/platform/autofill-sites.ts keeps the list and asks Chrome; this module decides which
 // hosts may be on it, the one permission pattern each may ask for, and what a stored list reads back as.
 //

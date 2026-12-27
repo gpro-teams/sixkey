@@ -173,13 +173,13 @@ describe("the worker registers the content script for exactly the sites that cou
       expect(w.regLog).not.toContain("register");
     });
 
-  it("the content script's message: the badge of its tab, for a listed and granted site only; a page's sender is no content script", async () => {
+  it("the content script's message: the locked worker asks for the unlock on its tab, for a listed and granted site only; a page's sender is no content script", async () => {
     const w = await loadWorker({ seedLocal: list("github.com"), grants: ["https://github.com/*"] });
     await wait();
     const r = w.send({ type: "sk-af-cand", origin: "https://github.com" }, sender("github.com", 7));
     expect(r.every((x) => x !== true)).toBe(true); // no listener keeps the channel open: never an answer
     await wait();
-    expect(w.tabBadges.get(7)).toEqual({ text: "1", title: "afCanFill:Alt+Shift+F" });
+    expect(w.tabBadges.get(7)).toEqual({ text: "!", title: "fillTitleLocked" });
     // another site's content script (not on the list): nothing, whatever it claims
     w.send({ type: "sk-af-cand", origin: "https://github.com", host: "github.com" }, sender("evil.example", 8));
     // a page of Sixkey's own sending the content script's type: not a content script

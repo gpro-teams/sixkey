@@ -112,7 +112,7 @@ if (testBuild) {
   }
 }
 const flavour = e2e ? "e2e" : dev ? "dev" : "prod";
-// The in-page suggestion of TOTP autofill (scripts/suggest-ui.mjs, its release gate): dev and e2e builds always, the store
+// The in-page suggestion of TOTP autofill (scripts/suggest-ui.mjs, its release gate): the e2e build always, the store
 // build only once the gate is opened.
 const suggestUi = suggestUiIn(flavour);
 // The site rules' updater (scripts/rules-update.mjs, its release gate): dev and e2e builds always,

@@ -1,28 +1,28 @@
-// The worker's end of the content script's messages. One message, `sk-af-cand`: the user clicked or typed in a code box
-// on a site they turned on. What the worker does with it is browser UI the page cannot see or touch: the toolbar badge
-// of that tab, "1", and its tooltip, "Sixkey can fill the code here: press Alt+Shift+F" (the shortcut then fills as it
-// always does: platform/autofill.ts, with its gate, or its pending request when Sixkey is locked).
-// With the in-page suggestion's release gate closed (the store build), the page gets no answer, so it learns nothing from
-// sending it, not even whether Sixkey is locked (with it open, see below: `cand` is answered with whether to draw it).
+// The worker's end of the content script's messages. One message, `sk-af-cand`: the user entered a code box on a site they
+// turned on. The worker then fills that box, as the Fill shortcut would, if Sixkey is unlocked and has one account for the
+// site; locked, it opens Sixkey to unlock (`entered`, background/fill-command.ts runEntered, which makes the shortcut's own
+// checks of the vault, the page and the box). Where that leaves it to the user (several accounts, a box it is not sure of),
+// the toolbar icon of that tab shows "1", with the tooltip "Sixkey can fill the code here: press Alt+Shift+F".
+// The message is never answered with the in-page suggestion's release gate closed (the store build); a page of the site
+// can tell from the box alone that it was filled (with the gate open, see below: `cand` is answered with whether to draw it).
 //
-// Before the badge, in this order, each a reason to do nothing at all:
+// Before any of it, in this order, each a reason to do nothing at all:
 //   1. the sender, as the browser gives it (sender-policy.ts contentSender): this extension's content script, in a tab in
 //      front of its window, not incognito, in a live document, its frame and top page on https at the default port. Every
 //      field of the message but its type is ignored: it cannot claim an origin, a URL or a tab;
 //   2. at most CAND_PER_MINUTE messages per tab in a minute (in the worker's memory: best effort, reset when the worker
-//      stops; the badge is all a message can ever cause);
+//      stops);
 //   3. Autofill's own switch is on (plugins/autofill-switch.ts switchedOff; a failure to read it counts as Off). Off
 //      unregisters the script and gives back each listed site's own grant, but a page already open keeps its script until
 //      its next load, and a broad grant the user chose in Chrome's own menu ("On all sites") stays, so the list and the
 //      grant alone would still let that page's message through;
 //   4. this worker start's storage gate (the content script cannot run without it either);
 //   5. the frame's host and the top page's host are both sites the user turned on, and Chrome grants each its pattern now.
-// Nothing here opens the vault, counts as activity (sk_session's lastActive is never touched) or writes anything but the
-// badge and the tooltip; nothing is logged.
+// Nothing here counts as activity (sk_session's lastActive is never touched).
 //
 // With the in-page suggestion's release gate open (scripts/suggest-ui.mjs), and a `page` given, the channel is
-// ./content-page.ts's instead: `cand` is answered, and the suggestion's click, `open`, opens Sixkey's own surface. With
-// the gate closed, the build folds the gate, and this module is only what is described above.
+// ./content-page.ts's instead: `cand` is answered, nothing is filled by it, and the suggestion's click, `open`, opens
+// Sixkey's own surface. With the gate closed, the build folds the gate, and this module is only what is described above.
 import { readList, siteGranted } from "./autofill-sites";
 import { contentSender, contentType } from "./sender-policy";
 import { pageChannel } from "./content-page";
@@ -46,10 +46,15 @@ export type ChannelDeps = {
   granted(host: string): Promise<boolean>;
   /** The toolbar badge and tooltip of this tab. */
   badge(tabId: number): Promise<void>;
+  /** Fill the box the user entered, or open Sixkey to unlock; "offer" where the badge is to say that Sixkey can fill. */
+  entered?(at: Entered): Promise<"filled" | "locked" | "offer" | "none">;
   now?(): number;
   /** The in-page suggestion's worker end (./content-page.ts), with its release gate open only. */
   page?: PageDeps;
 };
+
+/** Where the user entered a code box, as the browser says: the tab, its window and address, and the document. */
+export type Entered = { tabId: number; windowId: number; url: string; documentId: string };
 
 /** What the worker needs for the in-page suggestion (./content-page.ts, ./content-page-worker.ts). */
 export type PageDeps = {
@@ -76,6 +81,10 @@ export type PageDeps = {
 /** What a message led to: the badge, the surface, or nothing (and why, for the tests). */
 export type ChannelOutcome =
   | "badge"
+  // `entered`'s own: the box filled, Sixkey opened to unlock, or no account for the site
+  | "filled"
+  | "locked"
+  | "none"
   | "ignored"
   | "limited"
   | "off"
@@ -117,6 +126,10 @@ export function createContentChannel(d: ChannelDeps): Channel {
     const list = await d.sites();
     for (const host of new Set([s.host, s.topHost]))
       if (!list.includes(host) || !(await d.granted(host))) return "not-on";
+    const url = (sender as { tab: { url: string } }).tab.url; // contentSender checked it
+    const at = { tabId: s.tabId, windowId: s.windowId, url, documentId: s.documentId };
+    const done = (await d.entered?.(at).catch(() => "offer" as const)) ?? "offer";
+    if (done !== "offer") return done;
     await d.badge(s.tabId);
     return "badge";
   };
@@ -150,7 +163,12 @@ export async function showCanFill(tabId: number, c: BadgeChrome = chrome as unkn
 }
 
 /** The worker's channel over the real APIs (src/background/sw.ts). */
-export function workerChannel(selfId: string, gate: () => Promise<boolean>, off: () => Promise<boolean>) {
+export function workerChannel(
+  selfId: string,
+  gate: () => Promise<boolean>,
+  off: () => Promise<boolean>,
+  entered: ChannelDeps["entered"],
+) {
   return createContentChannel({
     selfId,
     off,
@@ -158,5 +176,6 @@ export function workerChannel(selfId: string, gate: () => Promise<boolean>, off:
     sites: () => readList(),
     granted: (host) => siteGranted(host),
     badge: (tabId) => showCanFill(tabId),
+    entered,
   });
 }

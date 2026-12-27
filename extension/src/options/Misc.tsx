@@ -176,7 +176,7 @@ export function Clipboard() {
 }
 
 /**
- * Autofill, a leaf of Security: the sites the user turned code suggestions on for (platform/autofill-sites.ts), each
+ * Autofill, a leaf of Security: the sites the user turned automatic filling on for (platform/autofill-sites.ts), each
  * with Chrome's grant as Chrome says it now: On, or Turned off in Chrome (withdrawn in Chrome's own settings; "Turn on
  * again" asks Chrome for that one site, as the first thing its click does). Remove takes the site off the list and
  * gives Chrome's grant for it back. Where Sixkey cannot close its storage to web pages (STORAGEGATE's storageClosed: a

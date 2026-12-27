@@ -1,4 +1,4 @@
-// The code suggestions' one content-script registration: reconcile's `apply` (platform/autofill-reconcile.ts), the only
+// Automatic filling's one content-script registration: reconcile's `apply` (platform/autofill-reconcile.ts), the only
 // caller of chrome.scripting's registration calls. It makes the registration exactly what reconcile worked out, the
 // sites that count (the list ∩ Chrome's grants, behind this worker start's storage gate), and it asks STORAGEGATE's
 // gate once more, now, before it registers anything: no script of Sixkey's goes into a page unless storage.local and

@@ -93,7 +93,7 @@ let keysOf: () => Promise<GrantKeys | null> = async () => null;
 let markOf: (id: string, host: string) => void = () => undefined;
 /**
  * Main's one call: where the gate gets the vault key (the popup's or the side panel's service), and where a site with
- * code suggestions is marked on its account, for the other computers.
+ * automatic filling is marked on its account, for the other computers.
  */
 export function connect(keys: () => Promise<GrantKeys | null>, mark?: (id: string, host: string) => void): void {
   keysOf = keys;
@@ -617,7 +617,7 @@ export function RowFill({ entry, first }: { entry: Entry; first: boolean }) {
 // ---- the offer to suggest codes on this site (platform/autofill-sites.ts) -------------------------------------------
 // After a fill on an https page whose host may be turned on (core/autofill-sites.ts siteOfUrl: not http, not at another
 // port, not an IP address or a shared suffix) and is not on the list, the card offers once to turn
-// code suggestions on for exactly that host. "Turn on" asks Chrome for that one origin, as the first thing its click does;
+// automatic filling on for exactly that host. "Turn on" asks Chrome for that one origin, as the first thing its click does;
 // granted, the site goes on the list (and if this popup closes meanwhile, the worker finishes it). "Not now", or a refusal
 // in Chrome's dialog: not offered again until the browser restarts. A page that changes takes the offer with it.
 

@@ -7,6 +7,8 @@ history begins there.
 
 ## Unreleased
 
+- On a site you turn on, a click in the code box is enough: Sixkey fills the code by itself, and asks you to unlock first
+  if it is locked.
 - Fill finds the code box on more sites, and no longer takes a recovery code, device name or password field for one.
 
 ## 0.1.7 (2026-11-29)

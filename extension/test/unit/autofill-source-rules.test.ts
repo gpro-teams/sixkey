@@ -235,7 +235,9 @@ describe("the platform module (src/platform/autofill.ts): three calls, one secre
     expect(call).not.toMatch(/\bworld\b/); // never the page's own world (a page could define __skOtp there and take the code)
     expect(call).toMatch(/target:\s*\{\s*tabId,\s*documentIds:\s*\[cand\.documentId\]\s*\}/);
     expect(call).not.toMatch(/allFrames|frameIds|files:/);
-    expect(call).toMatch(/args:\s*\[code,\s*cand\.origin,\s*cand\.domain,\s*cand\.top,\s*cand\.found\.t\]/);
+    expect(call).toMatch(
+      /args:\s*\[code,\s*cand\.origin,\s*cand\.domain,\s*cand\.top,\s*cand\.found\.t,\s*d\.entered === true\]/,
+    );
   });
   it("the code comes into fillCand from the platform's gate, after the wait, from the account, and nowhere else in the module", () => {
     // no code of its own (no codeAt, no default): `d.code` is the gate's (platform/plugins/autofill-gate.ts gatedCode)
@@ -329,6 +331,8 @@ describe("the platform module (src/platform/autofill.ts): three calls, one secre
         "domain",
         "top",
         "token",
+        "entered",
+        "boolean",
         "hint",
         "string",
         "unknown",

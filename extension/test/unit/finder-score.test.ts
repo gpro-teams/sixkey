@@ -263,12 +263,16 @@ describe("boxes that are never offered", () => {
 });
 
 describe("a code that was sent to the person (SMS, e-mail): a soft negative with a note", () => {
-  it("is marked sent and scores 20 lower", () => {
+  it("is marked sent and scores 20 lower; the page around a lone box marks it, and costs it nothing", () => {
     const plain = score(box({ label: "Verification code", max: 6, inputmode: "numeric" }));
     const sms = score(box({ label: "Verification code sent by SMS", max: 6, inputmode: "numeric" }));
     expect(sms.sent).toBe(true);
     expect(plain.sent).toBe(false);
     expect(plain.score - sms.score).toBe(20);
+    const lone = { label: "Verification code", max: 6, inputmode: "numeric" };
+    const page = score(box({ ...lone, alone: true, context: -1 }));
+    expect(page.sent).toBe(true);
+    expect(page.score).toBeGreaterThanOrEqual(plain.score);
   });
   it("in the other languages", () => {
     for (const label of [

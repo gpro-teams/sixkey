@@ -1,15 +1,16 @@
 // The code box finder and filler. With inject/suggest.js, the only code Sixkey ever runs in a web page. It is built as
 // the classic script `inject/otp.js` (scripts/build.mjs) and injected with chrome.scripting.executeScript({files}) into
 // the ISOLATED world of the tab the user is on, only after the user opened Sixkey on a page that matches an account,
-// clicked Fill, or pressed the Fill shortcut; and, on a site the user turned code suggestions on for, installed by the
+// clicked Fill, or pressed the Fill shortcut; and, on a site the user turned automatic filling on for, installed by the
 // registered content script into that site's pages, where inject/suggest.js calls inspect() only on a trusted click or
 // key press in a box. It leaves one global in that world, `__skOtp` (the page cannot see an isolated world), with three
 // calls (and `b`, the build it is: a second install keeps the first copy, "one finder per page" below):
 //   inspect(hint?)  looks for the one-time code box(es), reads nothing but the shape of a few inputs, writes nothing. Called
 //              with an argument (the three Fill paths: a site rule's hint, or null), it also applies the rule and owns the
-//              rule-made entries of its table; called with none (the code suggestions' content script), it leaves
+//              rule-made entries of its table; called with none (automatic filling's content script), it leaves
 //              them alone;
-//   fill(...)  types one code into a box that inspect() found, after checking where it is;
+//   fill(...)  types one code into a box that inspect() found, after checking where it is; asked for by the user's entering
+//              the box (no click in Sixkey), only into an empty box that still has the focus;
 //   of(el)     the token of the box (or group) the element is, as the last inspect() found it, or null; reads nothing.
 // The rules this file keeps (test/unit/autofill-source-rules.test.ts holds the source to them, the e2e tests hold the
 // behaviour):
@@ -197,7 +198,9 @@ export function score(f: Feat): Scored {
     (RECOVERY.test(own) && !/\bor\b|或/.test(own));
   if (neg) s -= 60;
   if (sent) s -= 20;
-  return { score: veto ? -100 : s, sent, veto, neg };
+  // the page's words cost no points: a page that mentions e-mail may still take an app's code, so the box stays one the
+  // Fill button offers
+  return { score: veto ? -100 : s, sent: sent || context < 0, veto, neg };
 }
 
 /** The qualifying score: the popup's Fill button is offered at this and above. */
@@ -528,12 +531,14 @@ export type Found = {
   /** The group's size, or a single box's longest value (0: no limit). */
   n: number;
   s: number;
-  /** The label says the code was sent by SMS, e-mail or a call. */
+  /** The label, or the page around a lone box, says the code was sent by SMS, e-mail or a call. */
   sent: boolean;
   /** Below the threshold: only the box that has focus, offered as an explicit choice. */
   weak: boolean;
   /** A few words from the page naming the box, for choosing between boxes; text only, never trusted. */
   lab: string;
+  /** 1: the box, or one of the group, has the focus; absent when it has not. */
+  f?: 1;
   /** 1: a site rule named this box or group; absent for the heuristics' own. Never sent anywhere: the Fill paths' only. */
   r?: 1;
 };
@@ -676,6 +681,10 @@ function ruleCands(hint: Hint, all: HTMLInputElement[], inGroup: Set<HTMLInputEl
   return out;
 }
 
+/** Whether one of `els` has the focus, in the document or in the shadow root it is in. */
+const focused = (els: HTMLInputElement[]) =>
+  els.some((e) => (e.getRootNode() as Document | ShadowRoot).activeElement === e);
+
 /**
  * Null for a document the finder does not work in: no http(s) address (a blob:, an about: page) or no host name. With an
  * argument (a hint, or null), the look owns the `r` entries: it drops every one it does not make again this time.
@@ -761,6 +770,7 @@ function inspect(hintArg?: unknown): Inspected | null {
       sent: p.sc.sent,
       weak: p.sc.score < THRESHOLD,
       lab: cleanLabel(p.f.label),
+      ...(focused(p.els) ? { f: 1 as const } : {}),
       ...(p.kind === "r" ? { r: 1 as const } : {}),
     };
   });
@@ -815,8 +825,17 @@ const readBack = (els: HTMLInputElement[]) => els.map((e) => e.value).join("");
  * back-forward cache; checked here because this runs in the page in one go, right at the write), that the box is still
  * there and still a code box, and that the code fits (a group of the code's length; a single box that takes at least
  * that many characters). Then it types and reads the value back; a box that does not keep the code is a failure.
+ * `entered`: the fill follows the user's entering the box, with no click in Sixkey: the box must still have the focus and
+ * be empty, so that nothing the user typed is replaced.
  */
-async function fill(code: string, origin: string, domain: string, top: string, t: string): Promise<Filled> {
+async function fill(
+  code: string,
+  origin: string,
+  domain: string,
+  top: string,
+  t: string,
+  entered = false,
+): Promise<Filled> {
   if (
     typeof code !== "string" ||
     !/^\d{6,8}$/.test(code) ||
@@ -853,6 +872,7 @@ async function fill(code: string, origin: string, domain: string, top: string, t
   if (entry.kind === "h")
     for (const o of live.values())
       if (o.kind === "r" && o.els.length > 1 && els.some((e) => o.els.includes(e))) return { ok: false, r: "gone" };
+  if (entered && (!focused(els) || readBack(els) !== "")) return { ok: false, r: "gone" };
   if (els.length > 1 ? els.length !== code.length : els[0]!.maxLength > 0 && els[0]!.maxLength < code.length)
     return { ok: false, r: "digits" };
   live.delete(t);

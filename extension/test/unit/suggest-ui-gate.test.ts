@@ -1,5 +1,5 @@
-// The release gate of TOTP autofill's in-page suggestion (scripts/suggest-ui.mjs): the store build carries none of it
-// until the gate is opened, dev and e2e builds always do, and opening it is one reviewed change of one constant.
+// The release gate of TOTP autofill's in-page suggestion (scripts/suggest-ui.mjs): the store build and the dev build carry
+// none of it until the gate is opened, the e2e build always does, and opening it is one reviewed change of one constant.
 //   - the constant, pinned here: flipping it means changing this test in the same change (with the README rows and the
 //     store text), which is what makes it reviewed;
 //   - one way the value reaches the code: scripts/suggest-ui.mjs → build.mjs's define (__SUGGEST_UI__) and check-dist; read
@@ -33,10 +33,10 @@ const sources = [...files(join(EXT, "src")), ...files(join(EXT, "scripts"))].map
 }));
 
 describe("the in-page suggestion's release gate", () => {
-  it("is closed for the store build; dev and e2e builds always carry the suggestion", () => {
+  it("is closed for the store build and the dev build; the e2e build always carries the suggestion", () => {
     expect(SUGGEST_UI_IN_STORE_BUILD).toBe(false); // the flip: true, in the change that ships it (see the header)
     expect(suggestUiIn("prod")).toBe(SUGGEST_UI_IN_STORE_BUILD);
-    expect(suggestUiIn("dev")).toBe(true);
+    expect(suggestUiIn("dev")).toBe(SUGGEST_UI_IN_STORE_BUILD);
     expect(suggestUiIn("e2e")).toBe(true);
   });
 
