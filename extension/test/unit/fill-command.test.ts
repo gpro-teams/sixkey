@@ -126,20 +126,20 @@ describe("fillOnTab: what the shortcut does", () => {
       period: 30,
       domains: ["example.com"],
     };
-    const go = async (frames: unknown[], reply: typeof answer | null) => {
+    const go = async (frames: unknown[], reply: typeof answer | null, on = true, held = true) => {
       const p = page(frames);
       vi.stubGlobal("chrome", {
         windows: frontWindows,
         tabs: { get: frontTab },
         storage: openStorage(),
         scripting: { executeScript: p.executeScript },
-        permissions: { contains: async () => true },
+        permissions: { contains: async () => held },
       });
       const out = await fillOnTab(TAB, async () => null, {
         code: async () => ({ code: "000000" }), // the gate's: never asked while locked
         now: () => 31_000,
         off: NOT_OFF,
-        mac: async (host) => (asked.push(host), reply),
+        mac: { on: async () => on, code: async (host) => (asked.push(host), reply) },
       });
       return { out, calls: p.calls };
     };
@@ -154,6 +154,9 @@ describe("fillOnTab: what the shortcut does", () => {
       { frameId: 0, documentId: "doc0", result: { o: "https://example.com", a: [], top: true, c: [], x: 0, z: 0 } },
     ];
     expect((await go(none, answer)).out).toBe("nobox");
+    // not linked, or the page may not be looked at: Sixkey asks for the unlock, whatever the page has
+    expect(await go(none, answer, false)).toEqual({ out: "locked", calls: [] });
+    expect(await go(topFrame(), answer, true, false)).toEqual({ out: "locked", calls: [] });
     expect(asked).toEqual([]);
   });
 
@@ -468,7 +471,7 @@ describe("runEntered: the user entered a code box on a site they turned on", () 
         code: async () => ({ code: "123456" }),
         now: () => 31_000,
         off: NOT_OFF,
-        mac: async () => (log.push("mac"), null),
+        mac: { on: async () => true, code: async () => (log.push("mac"), null) },
       },
       sleep: async () => undefined,
     });

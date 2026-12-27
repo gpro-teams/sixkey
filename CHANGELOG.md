@@ -5,6 +5,11 @@ What changed for people who use the extension, by the version in the
 store listed the version. The source of a version is the tag `v` plus its number, starting with `v0.1.7`: the public
 history begins there.
 
+## Unreleased
+
+- The Fill shortcut on a locked Sixkey that is not linked with Sixkey for Mac asks for the unlock first, also on a page
+  where it finds no code box.
+
 ## 0.1.8 (2026-12-28)
 
 - On a site you turn on, a click in the code box is enough: Sixkey fills the code by itself, and asks you to unlock first

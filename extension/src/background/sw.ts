@@ -34,7 +34,7 @@ import { workerPageChannel } from "../platform/content-page-worker";
 import { ChromeLocalKV } from "../platform/chrome-kv";
 import { createCsbWorker, CSB_RETRY_ALARM, CSB_SOON_ALARM, watchVault } from "../platform/csb-worker";
 import { webLock } from "../platform/locks";
-import { createMacLink, fillFromMac } from "../platform/mac-link";
+import { createMacLink, fillFromMac, macLinkOn } from "../platform/mac-link";
 import { pinForMac } from "../platform/mac-pin";
 import { createLocalBackup, LB_RETRY_ALARM, LB_SOON_ALARM } from "../platform/local-backup";
 
@@ -295,7 +295,11 @@ function fillWiring(): Parameters<typeof runShortcut>[1] {
     opens: action.plan?.opens,
     // the code only through the platform's gate, with the worker's vault key; while locked, Sixkey for Mac's after its
     // Touch ID, when linked (platform/mac-link.ts)
-    deps: { code: gatedCode(() => rt.service.grantKeys()), off: switchedOff, mac: fillFromMac },
+    deps: {
+      code: gatedCode(() => rt.service.grantKeys()),
+      off: switchedOff,
+      mac: { on: macLinkOn, code: fillFromMac },
+    },
   };
 }
 

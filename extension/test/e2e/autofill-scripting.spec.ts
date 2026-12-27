@@ -256,9 +256,22 @@ test("Off and On in Settings: the vault and the list kept; unregistered, then `s
   w = await world({ surface: "popup", tls: true });
   await setSites(w.p, [GRANTED_TLS]);
   await expect.poll(() => registered(w!.p)).toEqual([`https://${GRANTED_TLS}/*`]);
-  const before = await kept(w.p);
+  const active = () => worker(w!.p).evaluate(async () => (await chrome.storage.local.get("sk_active")).sk_active);
+  const first = await active();
   // Off, on its own page (Settings › Security › Autofill: the switch is a chunk of its own, loaded first)
   const opt = await openOptions(w.p, "#autofill");
+  // opening it notes the listed site on its account in the vault (core/autofill-marks.ts): that write is over when the
+  // pointer has moved and the keyring's copy, written last, is of the same save
+  await expect.poll(active).not.toBe(first);
+  await expect
+    .poll(() =>
+      worker(w!.p).evaluate(async () => {
+        const all = (await chrome.storage.local.get(null)) as Record<string, any>;
+        return all.sk_keyring.savedAt === all[`sk_slot_${all.sk_active}`].savedAt;
+      }),
+    )
+    .toBe(true);
+  const before = await kept(w.p);
   await expect(opt.locator("#af-switch")).toContainText("Autofill");
   await expect(opt.locator("#af-on")).toBeChecked();
   await opt.locator("#af-on").click(); // a real click
