@@ -25,5 +25,8 @@
   },
   "pinRetry": {
     "message": "期间 Sixkey 已锁定，请重新输入 PIN。"
+  },
+  "lockNoKey": {
+    "message": "恢复密钥也没有？清空并重新开始"
   }
 }

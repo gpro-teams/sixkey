@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { accountsOf, markedSites, markSite, unmarkSite } from "../core/autofill-marks";
+import { PinAdmin } from "../core/service/pin-admin";
+import type { VaultAt } from "../core/service/service";
+import type { Generation } from "../core/storage/format";
 import { aliveEntries, isPurged, trashEntries, type Entry } from "../core/vault/model";
 import { parseHlc } from "../core/vault/hlc";
 import { restoreEntry } from "../core/vault/ops";
@@ -459,9 +462,106 @@ function MacLink({ rt }: Pick<Ctx, "rt">) {
   );
 }
 
-/** `onSetup`: starting over continues in the first-run wizard; nothing is erased until it finishes. */
-export function Advanced({ rt, status, onSetup }: Ctx & { onSetup: (s: SetupStart) => void }) {
+type OnSetup = (s: SetupStart) => void;
+/** DELETE typed, then the button: the one way into the wizard's start over, which erases nothing until it finishes. */
+function ConfirmStartOver({ over, onSetup, onCancel }: { over?: VaultAt; onSetup: OnSetup; onCancel?: () => void }) {
   const [confirm, setConfirm] = useState("");
+  return (
+    <>
+      <div class="field">
+        <label for="so-confirm">{t("startOverType", "DELETE")}</label>
+        <input
+          id="so-confirm"
+          class="mono"
+          type="text"
+          value={confirm}
+          onInput={(e) => setConfirm((e.target as HTMLInputElement).value)}
+        />
+      </div>
+      <div class="row2">
+        <button
+          class="btn danger"
+          id="so-go"
+          disabled={confirm !== "DELETE"}
+          onClick={() => onSetup({ mode: "startOver", ...(over ? { over } : {}) })}
+        >
+          {t("startOverAction")}
+        </button>
+        {onCancel && (
+          <button type="button" class="btn ghost" id="so-cancel" onClick={onCancel}>
+            {t("cancel")}
+          </button>
+        )}
+      </div>
+    </>
+  );
+}
+
+/**
+ * The way on when neither the master password nor the recovery key is there any more (#start-over, from the lock
+ * screens): the locked vault given up for a new, empty one. The vault it names is the one on disk as this shows, so one
+ * saved or opened meanwhile is not erased. The backups made of it stay: each belongs to its vault. The button for the old
+ * data saves the same file as those, still locked, which "Choose file" opens.
+ */
+export function StartOver({ rt, onSetup, onCancel }: Ctx & { onSetup: OnSetup; onCancel: () => void }) {
+  const [gen, setGen] = useState<Generation | null>(null);
+  const [quick, setQuick] = useState(false); // the PIN or the device unlock still opens it
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    void rt.service.currentGeneration().then(setGen, (e: unknown) => setError(errText(e)));
+    void Promise.all([new PinAdmin(rt.service).state(), rt.service.openView()]).then(
+      ([pin, view]) => setQuick(pin.restart?.state === "pin" || (view.state === "locked" && !!view.device)),
+      () => undefined,
+    );
+  }, [rt]);
+  async function keep() {
+    setError(null);
+    try {
+      const { cloudBackupText, makeCloudBackup } = await import("../core/cloud/format");
+      const file = await makeCloudBackup(gen!, "both", `Sixkey ${chrome.runtime.getManifest().version}`);
+      download(`sixkey-old-${stamp()}.json`, cloudBackupText(file));
+    } catch (e) {
+      setError(errText(e));
+    }
+  }
+  return (
+    <div class="box danger banner" id="start-over">
+      <BoxTitle icon="alert">{t("startOverTitle")}</BoxTitle>
+      {quick && (
+        <p class="callout" id="so-quick" role="status">
+          <Icon name="info" size={16} />
+          <span>{t("startOverQuick")}</span>
+        </p>
+      )}
+      <p>{t("startOverLocked")}</p>
+      {error && (
+        <div class="err" role="alert">
+          <Icon name="alert" size={15} />
+          {error}
+        </div>
+      )}
+      {gen && (
+        <>
+          <div class="row2">
+            <button type="button" class="btn sm ghost" id="so-keep" onClick={() => void keep()}>
+              <Icon name="download" size={15} />
+              {t("startOverKeep")}
+            </button>
+          </div>
+          <p class="muted">{t("startOverKeepNote")}</p>
+          <ConfirmStartOver
+            over={{ vaultId: gen.keyring.vaultId, seq: gen.seq }}
+            onSetup={onSetup}
+            onCancel={onCancel}
+          />
+        </>
+      )}
+    </div>
+  );
+}
+
+/** `onSetup`: starting over continues in the first-run wizard; nothing is erased until it finishes. */
+export function Advanced({ rt, status, onSetup }: Ctx & { onSetup: OnSetup }) {
   return (
     <Panel id="advanced" icon="sliders" title={t("advancedTitle")} lead={t("advLead")}>
       <div class="cards">
@@ -500,26 +600,7 @@ export function Advanced({ rt, status, onSetup }: Ctx & { onSetup: (s: SetupStar
         <div class="box danger">
           <BoxTitle icon="alert">{t("startOverTitle")}</BoxTitle>
           <p>{t("startOverBody")}</p>
-          <div class="field">
-            <label for="so-confirm">{t("startOverType", "DELETE")}</label>
-            <input
-              id="so-confirm"
-              class="mono"
-              type="text"
-              value={confirm}
-              onInput={(e) => setConfirm((e.target as HTMLInputElement).value)}
-            />
-          </div>
-          <div class="row2">
-            <button
-              class="btn danger"
-              id="so-go"
-              disabled={confirm !== "DELETE"}
-              onClick={() => onSetup({ mode: "startOver" })}
-            >
-              {t("startOverAction")}
-            </button>
-          </div>
+          <ConfirmStartOver onSetup={onSetup} />
         </div>
       )}
     </Panel>

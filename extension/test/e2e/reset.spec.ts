@@ -5,6 +5,7 @@ import { expect, test, type Page } from "@playwright/test";
 import {
   addByPaste,
   close,
+  finishWizard,
   GITHUB_URI,
   launch,
   openFold,
@@ -86,6 +87,57 @@ test("forgot the password: the popup opens the reset in a tab; a weak or mistype
   await after.getByRole("button", { name: /^(Lock|锁定)$/ }).click();
   await unlock(after, r1, true);
   await expect(after.locator(".row", { hasText: "GitHub" })).toBeVisible();
+});
+
+test("neither the password nor the recovery key: start over from the popup's lock screen; the old data's file and its copy in Chrome sync still open with the old password", async () => {
+  test.setTimeout(150_000);
+  const first = await openPopup(p);
+  const [setup] = await Promise.all([p.ctx.waitForEvent("page"), first.locator("#start-secure").click()]);
+  await finishWizard(setup, { csb: true });
+  await setup.close();
+  await addByPaste(p, GITHUB_URI);
+  const pop = await openPopup(p);
+  const synced = (page: Page) => page.evaluate(() => chrome.storage.sync.get(null) as Promise<Record<string, unknown>>);
+  const backedUp = (page: Page) =>
+    page.evaluate(async () => {
+      const s = await chrome.storage.local.get(["sk_csb_state", "sk_csb_cfg"]);
+      const at = await chrome.storage.local.get(`sk_slot_${(await chrome.storage.local.get("sk_active")).sk_active}`);
+      const gen = Object.values(at)[0] as { seq: number; keyring: { vaultId: string } };
+      const link = (s.sk_csb_cfg as { link?: { seq: number; vaultId: string } } | undefined)?.link;
+      return link?.seq === gen.seq && link.vaultId === gen.keyring.vaultId && !!s.sk_csb_state;
+    });
+  await expect.poll(() => backedUp(pop), { timeout: 60_000 }).toBe(true);
+  const old = await synced(pop);
+  await pop.getByRole("button", { name: /^(Lock|锁定)$/ }).click();
+  await pop.getByRole("button", { name: /Use recovery key|使用恢复密钥/ }).click();
+  const [tab] = await Promise.all([p.ctx.waitForEvent("page"), pop.locator("#no-key").click()]);
+
+  // the old data to a file, then the wizard left early: the vault is as it was
+  const [file] = await Promise.all([tab.waitForEvent("download"), tab.locator("#so-keep").click()]);
+  const kept = await file.path();
+  await expect(tab.locator("#so-quick")).toHaveCount(0); // no PIN here
+  await tab.locator("#so-confirm").fill("DELETE");
+  await tab.locator("#so-go").click();
+  await tab.locator("#fr-cancel").click();
+  await expect(tab.locator("#unlock-pw")).toBeVisible();
+  await tab.close();
+
+  const again = await openOptions(p, "#start-over");
+  await again.locator("#so-confirm").fill("DELETE");
+  await again.locator("#so-go").click();
+  await finishWizard(again, { password: NEW, csb: true });
+  await again.close();
+  const now = await openPopup(p);
+  await expect(now.locator(".row")).toHaveCount(0);
+  await expect.poll(() => backedUp(now), { timeout: 60_000 }).toBe(true);
+  expect(await synced(now)).toMatchObject(old); // beside the new vault's
+
+  const opt = await openOptions(p, "#backup");
+  await opt.locator("#backup-file").setInputFiles(kept);
+  await opt.locator("#open-pw").fill(STRONG);
+  await opt.getByRole("button", { name: /Open backup|打开备份/ }).click();
+  await expect(opt.locator("#backup-msg")).toBeVisible();
+  await expect((await openPopup(p)).locator(".row", { hasText: "GitHub" })).toBeVisible();
 });
 
 test("making a new recovery code asks for the master password (H3): a wrong one is refused and counted, no code; the right one shows it", async () => {

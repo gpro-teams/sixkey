@@ -104,6 +104,8 @@ const preparedKeys = new WeakMap<
 
 /** What the first-run question decided (H5): a preset, saved together with the new vault. */
 export type FirstRunChoice = { preset?: PresetId };
+/** A stored vault at one save (Generation): any commit since makes it another. */
+export type VaultAt = { vaultId: string; seq: number };
 
 /** Thrown inside the lock when the vault already there holds the very keys being written. Never leaves makeVault. */
 const LANDED = new Error("landed");
@@ -312,7 +314,8 @@ export class VaultService extends ServiceCore {
   /**
    * The one locked write that makes a vault from prepared keys (create, restoreBackup, startOver): from one of the states
    * in `from`, with the first-run answer saved first, then the vault unlocked. Keys are spent only once all of that worked;
-   * keys whose write committed cannot be used again.
+   * keys whose write committed cannot be used again. `over`: a locked vault the person gave up (startOver) is replaced too,
+   * while it is still exactly that one: a save, a reset or a restore from another page since, or an unlock, refuses this.
    *
    * A write can land and still report a failure: the read-back after the slot write throws, or the session cannot be
    * stored after the commit. A retry with the same keys then finds a vault holding exactly these keys. It is this
@@ -325,13 +328,19 @@ export class VaultService extends ServiceCore {
     from: readonly ("empty" | "lost")[],
     first: (keyring: Keyring, vk: Vk) => Promise<EncryptedVault>,
     after?: (gen: Generation) => void,
+    over?: VaultAt,
   ): Promise<void> {
     const { keyring, vk, format, typed } = this.keysOf(keys);
     const ours = (g: Generation) => canonicalJson(g.keyring) === canonicalJson(keyring);
+    const givenUp = (g: Generation) => g.keyring.vaultId === over?.vaultId && g.seq === over.seq;
     const cur = await this.store.load();
     let landed = cur.status === "ok" && ours(cur.gen);
     if (!landed) {
-      if (cur.status === "ok" || !from.includes(cur.status)) throw new ServiceError("bad_state", cur.status);
+      const may =
+        cur.status === "ok"
+          ? givenUp(cur.gen) && (await this.status()).state === "locked"
+          : (from as readonly string[]).includes(cur.status);
+      if (!may) throw new ServiceError("bad_state", cur.status);
       // what the records beside the old vault grant, which the new key will not verify, withdrawn before the commit
       // (VkRecord.beforeNewVault): a newVault below cut short then leaves none of it honoured; never failing the making
       for (const rec of this.vkRecords)
@@ -342,7 +351,7 @@ export class VaultService extends ServiceCore {
         await this.store.transact(
           async (now) => {
             if (now && ours(now)) throw LANDED; // these same keys, written by a concurrent call
-            if (now) throw new ServiceError("bad_state", "a vault appeared meanwhile"); // another page got there first
+            if (now && !givenUp(now)) throw new ServiceError("bad_state", "a vault appeared meanwhile"); // another page got there first
             await this.saveChoice(choice);
             return { envelope: await first(keyring, vk), keyring };
           },
@@ -942,13 +951,20 @@ export class VaultService extends ServiceCore {
   }
 
   /**
-   * Begin again with an empty vault when stored data is unreadable and no backup exists, under keys from prepareKeys.
-   * This overwrites whatever unreadable remains are left, so the UI must put it behind an explicit confirmation.
+   * Begin again with an empty vault, under keys from prepareKeys: when stored data is unreadable and no backup exists, or
+   * over a locked vault that nothing opens any more (`over`, as currentGeneration showed it when the person confirmed).
+   * This overwrites what is there, so the UI must put it behind an explicit confirmation.
    */
-  async startOver(keys: PreparedKeys, choice: FirstRunChoice = {}): Promise<void> {
+  async startOver(keys: PreparedKeys, choice: FirstRunChoice = {}, over?: VaultAt): Promise<void> {
     // makeVault checks again inside the lock: a backup restored from another page meanwhile must not be erased.
-    await this.makeVault(keys, choice, ["lost"], (keyring, vk) =>
-      encryptVault(serializeVault(emptyVault(keyring.vaultId)), vk, { vaultId: keyring.vaultId, rev: 0 }, this.rng),
+    await this.makeVault(
+      keys,
+      choice,
+      ["lost"],
+      (keyring, vk) =>
+        encryptVault(serializeVault(emptyVault(keyring.vaultId)), vk, { vaultId: keyring.vaultId, rev: 0 }, this.rng),
+      undefined,
+      over,
     );
   }
 

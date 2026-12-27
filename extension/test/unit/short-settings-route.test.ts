@@ -21,8 +21,8 @@ const files = sources().map((p) => ({ path: relative(SRC, p).split("\\").join("/
 const code = (t: string) => t.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
 const src = (p: string) => files.find((f) => f.path === p)!.text;
 
-/** Hashes that are not about leaves: the wizard, the reset, the install notice (App.tsx, InstallNotice.tsx). */
-const NOT_LEAVES = ["#setup", "#setup-restore", "#setup-csb", "#reset", "#install"];
+/** Hashes that are not about leaves: the wizard, the reset, the start over, the install notice (App.tsx, InstallNotice.tsx). */
+const NOT_LEAVES = ["#setup", "#setup-restore", "#setup-csb", "#reset", "#start-over", "#install"];
 
 describe("the groups and their leaves", () => {
   it("four groups in the rail's order, the first leaf being what the group's own link opens; no build has Sync", () => {
@@ -168,6 +168,7 @@ describe("every hash the extension opens lands on a leaf or is one the page hand
         "#setup-restore",
         "#setup-csb", // the welcome's restore from Chrome Sync (popup/screens/CsbFound.tsx)
         "#reset",
+        "#start-over",
       ]),
     );
     expect(seen).not.toContain("#sync"); // the popup lock screen has no way to a Sync section

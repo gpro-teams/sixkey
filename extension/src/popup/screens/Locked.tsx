@@ -449,6 +449,11 @@ export function Locked({
               </button>
             </div>
           )}
+          {mode === "recovery" && (
+            <button type="button" class="btn sm quiet" id="no-key" onClick={() => openOptions("#start-over")}>
+              {t("lockNoKey")}
+            </button>
+          )}
         </div>
         <p class="hint">
           <Icon name="info" size={14} />

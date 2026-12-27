@@ -1790,6 +1790,21 @@
   "panelTabHint": {
     "message": "在此标签页上点击 Sixkey 图标，才能识别网站并扫描。"
   },
+  "lockNoKey": {
+    "message": "恢复密钥也没有？清空并重新开始"
+  },
+  "startOverLocked": {
+    "message": "主密码和恢复密钥都没有时才用。这台电脑上 Sixkey 里的账户会全部清除，换成一个新的空保险库。如果别的电脑上还能打开 Sixkey，先在那里导出一份备份。"
+  },
+  "startOverQuick": {
+    "message": "PIN 或 Touch ID / Windows Hello 还能打开 Sixkey，先用它们试试。"
+  },
+  "startOverKeep": {
+    "message": "把旧数据存成文件"
+  },
+  "startOverKeepNote": {
+    "message": "以后想起主密码，用这个文件就能找回这些账户。"
+  },
   "countOne": {
     "message": "1 个账户"
   },

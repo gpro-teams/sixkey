@@ -13,7 +13,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { BackupError, openBackup, parseBackupFile } from "../core/backup/backup";
 import type { PresetId } from "../core/service/presets";
-import { ServiceError, type PreparedKeys } from "../core/service/service";
+import { ServiceError, type PreparedKeys, type VaultAt } from "../core/service/service";
 import type { Vault } from "../core/vault/model";
 import type { Runtime } from "../platform/runtime";
 import { formatDateTime, t } from "../ui/i18n";
@@ -30,7 +30,8 @@ export type OpenedBackup = { vault: Vault; created: number };
 export type SetupStart =
   | { mode: "create" }
   | { mode: "restore"; backup?: OpenedBackup }
-  | { mode: "startOver" }
+  // over data that cannot be read, or over the locked vault `over` names, which nothing opens any more (Misc.tsx)
+  | { mode: "startOver"; over?: VaultAt }
   // the restore from the backup in Chrome's sync storage (#setup-csb, Backup's restore, the found copy's button): its
   // step lists the copies there; `opened`, a downloaded copy of that backup "Choose file" already opened (Backup.tsx),
   // which has no copy in Chrome Sync to continue
@@ -224,7 +225,7 @@ export function FirstRun({
           : (await rt.service.restoreBackup(opened.restore.vault, keys, choice), undefined);
       } else {
         if (start.mode === "create") await rt.service.create(keys, choice);
-        else if (start.mode === "startOver") await rt.service.startOver(keys, choice);
+        else if (start.mode === "startOver") await rt.service.startOver(keys, choice, start.over);
         else if (backup) await rt.service.restoreBackup(backup.vault, keys, choice);
         else return;
         if (csbOn && Csb) b = await Csb.turnOn();

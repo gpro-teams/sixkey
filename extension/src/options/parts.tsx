@@ -26,6 +26,7 @@ import {
   Advanced as AdvancedPart,
   Autofill as AutofillPart,
   Clipboard as ClipboardPart,
+  StartOver as StartOverPart,
   Trash as TrashPart,
 } from "./Misc";
 import { ResetPassword as ResetPasswordPart } from "./Reset";
@@ -168,6 +169,7 @@ export const Trash = gated("misc", TrashPart, "trash");
 export const Clipboard = gated("misc", ClipboardPart, "clipboard");
 export const Autofill = gated("misc", AutofillPart, "autofill");
 export const Advanced = gated("misc", AdvancedPart, "advanced");
+export const StartOver = gated("misc", StartOverPart);
 export const Appearance = gated("general", AppearancePart, "appearance");
 export const FirstRun = gated("firstrun", FirstRunPart);
 export const SetupReady = gated("firstrun", SetupReadyPart);

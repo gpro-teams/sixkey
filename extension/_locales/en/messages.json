@@ -1790,6 +1790,21 @@
   "panelTabHint": {
     "message": "Click the Sixkey icon on this tab to match its site and scan it."
   },
+  "lockNoKey": {
+    "message": "No recovery key either? Start over"
+  },
+  "startOverLocked": {
+    "message": "Only if you have neither the master password nor the recovery key. All accounts in Sixkey on this computer are erased, and a new, empty vault takes their place. If Sixkey still opens on another computer, export a backup there first."
+  },
+  "startOverQuick": {
+    "message": "Your PIN or Touch ID / Windows Hello still opens Sixkey. Try that first."
+  },
+  "startOverKeep": {
+    "message": "Save the old data to a file"
+  },
+  "startOverKeepNote": {
+    "message": "If you remember the master password later, this file brings the accounts back."
+  },
   "countOne": {
     "message": "1 account"
   },

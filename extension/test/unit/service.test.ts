@@ -604,6 +604,30 @@ describe("prepared keys: the password first, nothing written before the vault it
     await createProtected(w.svc);
     await expect(w.svc.startOver(await w.svc.prepareKeys(STRONG2))).rejects.toMatchObject({ code: "bad_state" }); // readable
   });
+
+  it("startOver over a locked vault: only the one that was named, unchanged and still locked; nothing of it stays", async () => {
+    const w = setup({ mirror: true });
+    await createProtected(w.svc);
+    await add(w.svc, "GitHub");
+    const at = async () => {
+      const g = (await w.svc.currentGeneration())!;
+      return { vaultId: g.keyring.vaultId, seq: g.seq };
+    };
+    const named = await at();
+    const keys = await w.svc.prepareKeys(STRONG2);
+    const refused = () => expect(w.svc.startOver(keys, {}, named)).rejects.toMatchObject({ code: "bad_state" });
+    await refused(); // unlocked: something opens it
+    await add(w.svc, "AWS");
+    await w.svc.lock();
+    await refused(); // another page saved since
+    expect((await w.svc.currentGeneration())!.keyring.vaultId).toBe(named.vaultId);
+
+    await w.svc.startOver(keys, {}, await at());
+    expect(await w.svc.status()).toMatchObject({ state: "unlocked", passwordProtected: true });
+    expect((await w.svc.read()).vault).toMatchObject({ vaultId: keys.vaultId, entries: [] });
+    await w.svc.openView(); // the cleanup the key change asks for
+    expect(allStored(w.kv) + allStored(w.mirror!)).not.toContain(named.vaultId);
+  });
 });
 
 // ---- H5: the first-run answer is saved before the key is -----------------------------------------------------------
