@@ -211,7 +211,8 @@ Chrome, on this computer only, and nothing goes over the network.
   this (`scripting`, which Chrome shows no warning for) is asked for by your first click on **Fill code**, not at
   install: until then, opening Sixkey does not look at any page. After it, opening Sixkey on such a page lets it look for
   the box that asks for a verification code: the script reads the type, size, label and name of the page's input boxes
-  (never what is typed in them), the page's headings and the words around the box, and changes nothing. Clicking **Fill**, pressing the Fill shortcut, or entering the box on a site you
+  (never what is typed in them), the page's headings, the words around the box and the names of pictures beside it, and
+  changes nothing. Clicking **Fill**, pressing the Fill shortcut, or entering the box on a site you
   turned on (below) types that account's current code into that box, once. It never presses a button or submits a form, and never writes anywhere else. The page you fill sees
   the code, as it would if you typed it. A page that matches none of your accounts' sites gets no script. The browser
   allows this through `activeTab`, which it grants for that tab when you click Sixkey's icon or press its shortcut; Sixkey
@@ -235,8 +236,8 @@ Chrome, on this computer only, and nothing goes over the network.
   - On a site you turned on, a small script of Sixkey's own (`inject/otp.js` and `inject/suggest.js`, part of the
     extension; nothing is downloaded) runs in that site's pages, in a space of its own the page cannot see. It does nothing
     until you click an input box, or reach one with the Tab key. Then it looks for the verification-code box, as the Fill
-    button does (the type, size, label and name of the page's input boxes, and the page's headings and the words around the
-    box). If the box you entered is that box, it tells Sixkey, which types the account's current code into it, if Sixkey is
+    button does (the type, size, label and name of the page's input boxes, the page's headings, the words around the box
+    and the names of pictures beside it). If the box you entered is that box, it tells Sixkey, which types the account's current code into it, if Sixkey is
     unlocked, one account is registered for the site and the box is empty. If Sixkey is locked, it opens so that you can
     unlock it, and then fills. With several accounts for the site, its toolbar icon shows "1": open Sixkey to choose. A box
     for a code sent by SMS or e-mail is left alone.
