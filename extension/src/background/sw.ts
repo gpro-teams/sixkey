@@ -352,7 +352,7 @@ chrome.runtime.onMessage.addListener((msg: unknown, sender, sendResponse) => {
 
 // TOTP autofill's content script (src/inject/suggest.ts) on a site the user turned on: its own types only, which no other
 // listener takes, from a sender the browser identifies as that content script (sender-policy.ts contentSender, checked
-// first in contentMessage). Never answered: the page learns nothing from it. With the in-page suggestion's release gate
+// first in contentMessage). Never answered. With the in-page suggestion's release gate
 // open, `cand` alone is answered (whether to draw it, nothing else: no account, no lock state), for a sender that is the
 // content script; contentMessage is called in the message's own task, so its first steps, the side panel's open among
 // them, run before anything is awaited. The gate picks the listener; a build has one of the two.

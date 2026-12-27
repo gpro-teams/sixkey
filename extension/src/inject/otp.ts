@@ -38,14 +38,19 @@ const APP_LATIN = "authenticator|authentication app|code generator|authentificat
 const APP_CJK = "验证器|驗證器|認証アプリ|인증 ?앱";
 /** An authenticator app by name: a page that says this takes an app's code, though it may offer an SMS as well. */
 const APP = re(APP_LATIN, APP_CJK);
+const FACTOR_LATIN =
+  "[2mt]fa|2-?step|two.?step|(?:two|multi).?factor|zwei.?faktor|double authentification|dos pasos|duas etapas|" +
+  "dois fatores|due fattori|двухфакторн[а-я]*";
+const FACTOR_CJK =
+  "两步验证|二步验证|二次验证|双重验证|双因素|双因子|多因素|兩步驟|兩步驗證|雙因素|雙重驗證|" +
+  "[二2]段階認証|[二2]要素|2단계|2차 ?인증|이중 ?인증";
+/** Two-factor sign-in by name. */
+const FACTOR = re(FACTOR_LATIN, FACTOR_CJK);
 /** A code from an authenticator app: the words that say so (worth the most). */
 const STRONG = re(
-  `${APP_LATIN}|t?otp|[2mt]fa|2-?step|two.?step|(?:two|multi).?factor|one.?time|` +
-    "zwei.?faktor|double authentification|dos pasos|duas etapas|dois fatores|due fattori|" +
-    "двухфакторн[а-я]*|одноразов[а-я]*",
-  `${APP_CJK}|动态口令|动态码|动态密码|动态验证码|一次性密码|一次性验证码|两步验证|二步验证|二次验证|双重验证|` +
-    "双因素|双因子|多因素|令牌|谷歌验证|google ?验证|動態口令|動態密碼|動態碼|一次性密碼|兩步驟|兩步驗證|雙因素|雙重驗證|" +
-    "ワンタイム|[二2]段階認証|[二2]要素|일회용|2단계|2차 ?인증|이중 ?인증",
+  `${APP_LATIN}|${FACTOR_LATIN}|t?otp|one.?time|одноразов[а-я]*`,
+  `${APP_CJK}|${FACTOR_CJK}|动态口令|动态码|动态密码|动态验证码|一次性密码|一次性验证码|令牌|谷歌验证|google ?验证|` +
+    "動態口令|動態密碼|動態碼|一次性密碼|ワンタイム|일회용",
 );
 /** A verification code in general: the words that say a code is wanted (worth less: SMS and e-mail codes use them too). */
 const CODE = re(
@@ -63,6 +68,11 @@ const SENT = re(
   "text message|sms|sent to your (?:phone|mobile)|e-?mail(?:ed)?|phone call|mensaje de texto|correo|" +
     "mensagem de texto|смс|по почте|codice inviato",
   "短信|手机验证码|邮箱|邮件|发送至|已发送|簡訊|手機驗證碼|ショートメッセージ|メール|문자|이메일",
+);
+/** A code that is on its way, and not only a way to get one ("Use a text message instead"). */
+const SENT_NOW = re(
+  "(?:we|we've|have|has|was|just) (?:just )?(?:sent|texted|e-?mailed)|sent (?:you|to|an?)|(?:hemos|has sido) enviado|enviamos",
+  "已发送|已發送|发送至|發送至|送信しました|보냈|전송",
 );
 /** A recovery or backup code: asked for in place of the app's code. */
 const RECOVERY = re(
@@ -177,7 +187,11 @@ export function score(f: Feat): Scored {
     AC_NOT.test(ac) ||
     secret ||
     /captcha|图形验证码|图片验证码|看不清|换一张|滑块/.test(label + idText);
-  const sent = SENT.test(label) || idTokens.some((x) => x.startsWith("sms"));
+  // around a lone box, an SMS may be only another way to get a code: what the page is about decides (contextOf)
+  const sent =
+    SENT.test(f.alone && context >= 0 ? own : label) ||
+    SENT_NOW.test(label) ||
+    idTokens.some((x) => x.startsWith("sms"));
   let s = 0;
   if (otc) s += 50;
   if (strongId) s += 25;
@@ -444,7 +458,9 @@ function contextOf(el: Element): Feat["context"] {
   const text = fold([document.title.slice(0, ATTR_MAX), ...heads, textOf(near, CONTEXT_MAX)].join(" "));
   if (OWN_PIN.test(text)) return 0;
   if (APP.test(text)) return 1;
-  return SENT.test(text) ? -1 : STRONG.test(text) ? 1 : 0;
+  // a two-factor page that offers an SMS as another way says nothing of the code it asks for now
+  if (SENT.test(text)) return SENT_NOW.test(text) || !FACTOR.test(text) ? -1 : 0;
+  return STRONG.test(text) ? 1 : 0;
 }
 /** What contextOf said of the page's only candidate, for the look that is running. */
 let context: Feat["context"] = 0;

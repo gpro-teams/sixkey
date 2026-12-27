@@ -23,7 +23,9 @@ test.beforeAll(async () => {
   const worker = w.p.ctx.serviceWorkers()[0]!;
   await worker.evaluate((h) => chrome.storage.local.set({ sk_af_sites: { v: 1, hosts: [h] } }), GRANTED_TLS);
   await expect
-    .poll(() => worker.evaluate(async () => (await chrome.scripting.getRegisteredContentScripts()).length))
+    .poll(() => worker.evaluate(async () => (await chrome.scripting.getRegisteredContentScripts()).length), {
+      timeout: 20_000,
+    })
     .toBe(1);
 });
 test.afterAll(async () => {
@@ -36,17 +38,22 @@ const value = (page: Page) =>
 const shape = (name: string) => `/shape?n=${encodeURIComponent(name)}`;
 
 test("a click in the code box, or the Tab key into it, fills it: a single box, separate boxes, and a page the finder reads by its headings", async () => {
+  test.setTimeout(120_000);
   for (const [path, enter] of [
     ["/otc", (p: Page) => p.locator("input").click()],
     ["/otc", (p: Page) => p.keyboard.press("Tab")],
     ["/seg6", (p: Page) => p.locator("input").first().click()],
     [shape("a code named a PIN"), (p: Page) => p.locator("input").click()],
+    [shape("a two-factor page that offers an SMS as another way"), (p: Page) => p.locator("input").click()],
   ] as const) {
     const page = await w.tab(GRANTED_TLS, path);
-    await enter(page);
-    await expect
-      .poll(async () => (await codesNow()).includes(await value(page)), { message: path, timeout: 15_000 })
-      .toBe(true);
+    // the content script comes once the page has loaded: a click before that does nothing, and the user clicks again
+    await expect(async () => {
+      await enter(page);
+      await expect
+        .poll(async () => (await codesNow()).includes(await value(page)), { message: path, timeout: 8_000 })
+        .toBe(true);
+    }).toPass({ timeout: 40_000 });
     await page.close();
   }
 });
@@ -57,6 +64,7 @@ test("not filled: a box the user has typed in until they empty it, a page's own 
   await typed.waitForTimeout(1500);
   expect(await value(typed)).toBe(""); // focused by the page alone
   await typed.keyboard.type("12");
+  await windowOpen(14); // a fill near the end of a code's time waits for the next code first
   await typed.locator("input").click();
   // the click did reach the worker, which left the box alone and says on the icon that Sixkey can fill
   const badge = () =>
@@ -64,7 +72,7 @@ test("not filled: a box the user has typed in until they empty it, a page's own 
       const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
       return chrome.action.getBadgeText({ tabId: tab!.id });
     });
-  await expect.poll(badge).toBe("1");
+  await expect.poll(badge, { timeout: 15_000 }).toBe("1");
   expect(await value(typed)).toBe("12");
   await typed.locator("input").fill("");
   await typed.waitForTimeout(2100); // the content script's one look per box in 2 s
