@@ -11,6 +11,9 @@ history begins there.
   if it is locked.
 - Fill finds the code box on many more sites, also where it is a single box with no name, and no longer takes a recovery
   code, device name or password field for one.
+- Automatic backup to this computer: once turned on, an encrypted copy in Downloads/Sixkey is updated whenever your
+  accounts change, and is still there after the extension is removed or the browser loses its data.
+- First run restores from such a copy too, with the master password or the recovery key.
 
 ## 0.1.7 (2026-11-29)
 

@@ -82,7 +82,8 @@ you added Touch ID or Windows Hello),
 `sk_opener` (only if the toolbar icon opens the side panel),
 `sk_af_sites` (only if you turned on automatic filling for a site: those sites' names), `sk_plugins` (only if you
 turned autofill off or on again: that choice), `sk_csb_cfg` and `sk_csb_state` (only if you
-turned the backup in Chrome sync on or off, or this browser refused to protect its storage); in `chrome.storage.sync`
+turned the backup in Chrome sync on or off, or this browser refused to protect its storage), `sk_lb` (only if you turned
+on the backup in the Downloads folder: below); in `chrome.storage.sync`
 `bk1.<id>` and `bk1.<id>.<n>` (the backup in Chrome sync: each computer's copy, its index and its pieces);
 in the IndexedDB database `sixkey-mirror` `sk_mirror_gen`,
 `sk_snap_idx`, `sk_snap_*`; in `chrome.storage.session` `sk_session`, `sk_lock_epoch`, `sk_quick` (only with Touch ID
@@ -180,6 +181,23 @@ new computer, your master password (or your recovery key) brings it back.
   not be yours; so it is off by default there, and the card says it before you turn it on.
 - **On this computer:** `sk_csb_cfg` and `sk_csb_state` (above), in this browser profile only. None is part of a
   backup.
+
+## The backup in the Downloads folder (only if you turn it on)
+
+"Automatic backup to this computer" (Settings › Backup, and the end of first run) keeps an encrypted copy of your vault
+as a file in `Sixkey` in the browser's downloads folder. Turning it on asks Chrome for the optional permission to manage
+downloads; turning it off gives it back and leaves the files.
+
+- **What is written:** the same copy as the backup in Chrome sync's: the encrypted accounts with the master-password and
+  recovery-key wraps, never a device key, a PIN or earlier keys. One file for each month, updated after each change and once a
+  day, also while Sixkey is locked. "Choose file" (first run, or Settings › Backup) opens it with your master password or your
+  recovery key.
+- **Where it goes:** that folder on this computer, and wherever you or your system copy the folder, a cloud drive that
+  syncs it for example. Sixkey sends it nowhere. Sixkey looks up its own downloads only, to see that the file was
+  written, and removes its own earlier entries from the browser's list of downloads.
+- **Afterwards:** removing Sixkey or clearing the browser's data leaves the files. Delete them in the folder.
+- **On this computer:** `sk_lb`: whether it is on, the file's name, the vault's random ID and save counter, the times of the
+  last write and try, and the kind of the last error.
 
 ## Sixkey for Mac (only if you turn the link on)
 

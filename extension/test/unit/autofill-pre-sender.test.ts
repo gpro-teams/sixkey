@@ -56,6 +56,10 @@ const EXPECTED: Record<string, [string, readonly Surface[]]> = {
   "sk-csb-restored": ["worker", ["options"]],
   "sk-csb-merged": ["worker", ["options"]],
   "sk-csb-drop": ["worker", ["options"]],
+  // the backup in the Downloads folder's
+  "sk-lb-on": ["worker", ["options"]],
+  "sk-lb-off": ["worker", ["options"]],
+  "sk-lb-now": ["worker", ["options"]],
 };
 /**
  * Messages whose code no build has: no row, so taken from no one. The Google Drive backup's, and the server sync's (a
@@ -296,6 +300,9 @@ const effect = (w: World, type: string): number => {
     case "sk-csb-restored":
     case "sk-csb-merged":
     case "sk-csb-drop":
+    case "sk-lb-on":
+    case "sk-lb-off":
+    case "sk-lb-now":
       return w.answers.filter((a) => a.type === type).length; // answered after its work, once
     case "sk-offscreen-arm":
       // not a message the worker answers at all: nothing it does would show; the other counters must stay still
@@ -312,6 +319,7 @@ describe("the service worker (src/background/sw.ts)", () => {
   let w: World;
   beforeEach(async () => {
     w = await loadWorker();
+    Object.assign(chrome, { downloads: {} }); // granted: sk-lb-on waits for it otherwise
   });
   afterEach(unload);
 
@@ -382,8 +390,8 @@ describe("the service worker (src/background/sw.ts)", () => {
     expect(effect(w, "sk-offscreen-arm")).toBe(before);
   });
 
-  it("the backup in Chrome sync's messages keep a channel open for the settings page alone, and are answered after the work", async () => {
-    for (const type of WORKER_TYPES.filter((t) => t.startsWith("sk-csb-"))) {
+  it("the two backups' messages keep a channel open for the settings page alone, and are answered after the work", async () => {
+    for (const type of WORKER_TYPES.filter((t) => /^sk-(csb|lb)-/.test(t))) {
       const replies: unknown[] = [];
       expect(
         w.send(message(type), { id: SELF, url: url(PATH.options) }, (r) => replies.push(r)),
@@ -424,7 +432,7 @@ describe("the service worker (src/background/sw.ts)", () => {
   });
 
   it("no other message keeps a channel open, from any page, and none makes the worker fetch anything", async () => {
-    for (const type of WORKER_TYPES.filter((t) => !t.startsWith("sk-csb-")))
+    for (const type of WORKER_TYPES.filter((t) => !/^sk-(csb|lb)-/.test(t)))
       for (const s of SURFACES)
         expect(w.send(message(type), { id: SELF, url: url(PATH[s]) }), `${type} from ${s}`).toEqual([
           undefined,
