@@ -5,7 +5,7 @@ What changed for people who use the extension, by the version in the
 store listed the version. The source of a version is the tag `v` plus its number, starting with `v0.1.7`: the public
 history begins there.
 
-## 0.1.8 (2026-12-27)
+## 0.1.8 (2026-12-28)
 
 - On a site you turn on, a click in the code box is enough: Sixkey fills the code by itself, and asks you to unlock first
   if it is locked.
