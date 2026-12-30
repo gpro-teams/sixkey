@@ -743,7 +743,7 @@ for (const f of shipped.filter((x) => x.rel.endsWith(".css"))) {
 //     file (src/platform/package-data.ts: fetch(chrome.runtime.getURL(...)) of the site rules' path, no network),
 //     once, in the Fill paths' lazy chunk, and nowhere else: not in the worker, whose shortcut takes no rule; and with
 //     the site rules' updater's gate open (src/platform/rules-live.ts), its one read of the rules origin, in the
-//     worker. Counted on the text without the bundler's region marks (`//#region src/platform/rules-fetch.ts` names a
+//     worker. Counted on the text without the bundler's module marks (`// src/platform/rules-fetch.ts` names a
 //     file, not a call);
 //   - every http(s) or ws(s) URL in a script is the site rules' origin in the worker (with the updater's gate open), or one
 //     of the few names in URL_ALLOWED.
@@ -780,7 +780,7 @@ for (const f of scripts) {
       `${f.rel}: a fetch of a package file that is not the one read of ${PACKAGED_BASELINE} (src/platform/package-data.ts)`,
     );
   if (ownRead) packageReaders.push(f.rel);
-  const fetches = f.text.replace(/^\/\/#(?:end)?region\b.*$/gm, "").match(/\bfetch\b/g)?.length ?? 0;
+  const fetches = f.text.replace(/^\/\/ [\w@./-]+$/gm, "").match(/\bfetch\b/g)?.length ?? 0;
   const allowed = (f.rel === swRel && RULES_UPDATE ? 1 : 0) + (ownRead ? 1 : 0);
   if (fetches !== allowed)
     fail(
