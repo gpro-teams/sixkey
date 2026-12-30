@@ -281,7 +281,7 @@ describe("a real store build", () => {
     // (the minifier's names aside): a stylesheet link appended, a promise that waits for its load, the import run after
     expect(helper).toMatch(/\.rel=\w+\?`stylesheet`:/);
     expect(helper).toMatch(
-      /return new Promise\(\((\w),(\w)\)=>\{(\w)\.addEventListener\(`load`,\1\),\3\.addEventListener\(`error`/,
+      /return new Promise\(\((\w),(\w)\)=>\{let (\w)=(\w)=>\{[^{}]*\4\.type===`error`\?\2\(Error\(`[^`]*`\)\):\1\(\4\)\};(\w)\.addEventListener\(`load`,\3\),\5\.addEventListener\(`error`,\3\)\}\)/,
     );
     expect(helper).toMatch(
       /return (\w)\.then\((\w)=>\{for\(let (\w) of \2\|\|\[\]\)\3\.status===`rejected`&&(\w)\(\3\.reason\);return (\w)\(\)\.catch\(\4\)\}\)/,
