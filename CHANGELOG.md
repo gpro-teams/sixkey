@@ -5,7 +5,7 @@ What changed for people who use the extension, by the version in the
 store listed the version. The source of a version is the tag `v` plus its number, starting with `v0.1.7`: the public
 history begins there.
 
-## Unreleased
+## 0.1.9 (2026-12-30)
 
 - Locked out with neither the master password nor the recovery key: "Use recovery key" now leads on to starting over with
   an empty vault. The old data can be saved to a file first, and backups made before stay.

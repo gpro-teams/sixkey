@@ -27,7 +27,7 @@ body:
     attributes:
       label: Sixkey version
       description: Shown on Sixkey's card in chrome://extensions
-      placeholder: 0.1.8
+      placeholder: 0.1.9
     validations:
       required: true
   - type: input
